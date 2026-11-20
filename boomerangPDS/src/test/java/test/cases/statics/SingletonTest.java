@@ -14,13 +14,11 @@
  */
 package test.cases.statics;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import test.core.QueryMethods;
 
 public class SingletonTest {
 
-  @Disabled("Static fields are not handled correctly")
   @Test
   public void doubleSingleton() {
     StaticsAlloc singleton = i();
@@ -35,7 +33,6 @@ public class SingletonTest {
     QueryMethods.queryFor(alias);
   }
 
-  @Disabled("Static fields are not handled correctly")
   @Test
   public void singletonDirect() {
     StaticsAlloc singleton = alloc;
