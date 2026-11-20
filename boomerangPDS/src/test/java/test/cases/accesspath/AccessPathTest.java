@@ -14,14 +14,14 @@
  */
 package test.cases.accesspath;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import test.TestingFramework;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
+import test.core.TestParameters;
 import test.core.selfrunning.AllocatedObject;
 
-@Disabled
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class AccessPathTest {
 
@@ -218,6 +218,8 @@ public class AccessPathTest {
   }
 
   @Test
+  @TestParameters(
+      skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
   public void hiddenFieldLoad4() {
     ObjectOfInterest alloc = new ObjectOfInterest();
     NestedClassWithField n = new NestedClassWithField();
