@@ -14,7 +14,6 @@
  */
 package test.cases.fields;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
@@ -45,10 +44,10 @@ public class BasicFieldTest {
     QueryMethods.queryFor(query);
   }
 
-  @Disabled
   @Test
   public void nestedFieldReadAndWriteTest() {
     ClassWithNestedFields c = new ClassWithNestedFields();
+    c.c = new ClassWithField();
     FieldAlloc alloc = new FieldAlloc();
 
     c.c.field = alloc;

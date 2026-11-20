@@ -118,9 +118,9 @@ public class StackTest {
     Assertions.mustBeInAcceptingState(c);
   }
 
-  @Disabled("Broken since refactoring scope")
+  @Disabled("The stack allocated in pushStack does not flow back to the caller via this.stack")
   @Test
-  @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 1)
+  @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 2)
   public void testInNewObject() {
     ObjectWithStack oWithStack = new ObjectWithStack();
     oWithStack.pushStack(new Object());
