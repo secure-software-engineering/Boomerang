@@ -79,6 +79,7 @@ public abstract class SyncPDSSolver<
   private final Multimap<Node<Stmt, Fact>, SyncStatePDSUpdateListener<Stmt, Fact>>
       reachedStateUpdateListeners = HashMultimap.create();
   protected final WeightedPAutomaton<Field, INode<Node<Stmt, Fact>>, W> fieldAutomaton;
+  private final NestedWeightedPAutomatons<Field, INode<Node<Stmt, Fact>>, W> fieldSummaries;
   protected final WeightedPAutomaton<Stmt, INode<Fact>, W> callAutomaton;
   private final boolean fieldSensitive;
   private final boolean contextSensitive;
@@ -124,6 +125,7 @@ public abstract class SyncPDSSolver<
       boolean contextSensitive) {
     this.fieldSensitive = fieldSensitive;
     this.contextSensitive = contextSensitive;
+    this.fieldSummaries = fieldSummaries;
 
     fieldAutomaton =
         new WeightedPAutomaton<>() {
@@ -218,6 +220,14 @@ public abstract class SyncPDSSolver<
     // fieldAutomaton.registerNestedAutomatonListener(new FieldSummaryListener());
     callingPDS.poststar(callAutomaton, callSummaries);
     fieldPDS.poststar(fieldAutomaton, fieldSummaries);
+  }
+
+  /**
+   * Adds a transition to the field automaton, or to the field summary that holds it when the
+   * solver uses field summaries.
+   */
+  public boolean addFieldTransition(Transition<Field, INode<Node<Stmt, Fact>>> trans) {
+    return fieldSummaries.automatonFor(fieldAutomaton, trans).addTransition(trans);
   }
 
   private class FieldSummaryListener

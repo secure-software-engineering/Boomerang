@@ -138,7 +138,7 @@ public abstract class WeightedBoomerang<W extends Weight> {
                   genField,
                   key,
                   createCallSummaries(null, backwardCallSummaries),
-                  createFieldSummaries(null, backwardFieldSummaries),
+                  createFieldSummaries(null, new SummaryNestedWeightedPAutomatons<>()),
                   frameworkScope,
                   options,
                   null) {
@@ -422,11 +422,7 @@ public abstract class WeightedBoomerang<W extends Weight> {
   private ObservableICFG<Statement, Method> bwicfg;
   private final NestedWeightedPAutomatons<Edge, INode<Val>, W> backwardCallSummaries =
       new SummaryNestedWeightedPAutomatons<>();
-  private final NestedWeightedPAutomatons<Field, INode<Node<Edge, Val>>, W> backwardFieldSummaries =
-      new SummaryNestedWeightedPAutomatons<>();
   private final NestedWeightedPAutomatons<Edge, INode<Val>, W> forwardCallSummaries =
-      new SummaryNestedWeightedPAutomatons<>();
-  private final NestedWeightedPAutomatons<Field, INode<Node<Edge, Val>>, W> forwardFieldSummaries =
       new SummaryNestedWeightedPAutomatons<>();
   private final DefaultValueMap<FieldWritePOI, FieldWritePOI> fieldWrites =
       new DefaultValueMap<>() {
@@ -492,7 +488,9 @@ public abstract class WeightedBoomerang<W extends Weight> {
             sourceQuery,
             genField,
             createCallSummaries(sourceQuery, forwardCallSummaries),
-            createFieldSummaries(sourceQuery, forwardFieldSummaries),
+            // Generated field states do not identify their query, so each solver keeps its own
+            // field summaries; a shared map lets transitions of one query reach another
+            createFieldSummaries(sourceQuery, new SummaryNestedWeightedPAutomatons<>()),
             frameworkScope,
             options,
             sourceQuery.getType()) {
@@ -620,8 +618,13 @@ public abstract class WeightedBoomerang<W extends Weight> {
       @Override
       public WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W>
           getSummaryAutomaton(INode<Node<ControlFlowGraph.Edge, Val>> target) {
-        if (sourceQuery != null && target.fact().equals(sourceQuery.asNode())) {
-          return queryToSolvers.getOrCreate(sourceQuery).getFieldAutomaton();
+        if (sourceQuery != null) {
+          ForwardBoomerangSolver<W> solver = queryToSolvers.getOrCreate(sourceQuery);
+          // The states a query starts from are shared by all queries of the same allocation
+          if (target.fact().equals(sourceQuery.asNode())
+              || target.equals(solver.createQueryNodeField(sourceQuery))) {
+            return solver.getFieldAutomaton();
+          }
         }
         return summaries.getSummaryAutomaton(target);
       }
@@ -1166,15 +1169,15 @@ public abstract class WeightedBoomerang<W extends Weight> {
         INode<Node<ControlFlowGraph.Edge, Val>> genState1 =
             solver.generateFieldState(sourveVal, ArrayField.getInstance(arrayQuery.getIndex1()));
         insertTransition(
-            solver.getFieldAutomaton(),
+            solver,
             new Transition<>(sourveVal, ArrayField.getInstance(arrayQuery.getIndex1()), genState1));
         INode<Node<ControlFlowGraph.Edge, Val>> genState2 =
             solver.generateFieldState(sourveVal, ArrayField.getInstance(arrayQuery.getIndex2()));
         insertTransition(
-            solver.getFieldAutomaton(),
+            solver,
             new Transition<>(genState1, ArrayField.getInstance(arrayQuery.getIndex2()), genState2));
         insertTransition(
-            solver.getFieldAutomaton(),
+            solver,
             new Transition<>(genState2, EmptyField.getInstance(), fieldTarget));
       } else {
         ForwardQueryArray arrayQuery = ((ForwardQueryArray) query);
@@ -1184,10 +1187,10 @@ public abstract class WeightedBoomerang<W extends Weight> {
         INode<Node<ControlFlowGraph.Edge, Val>> genState =
             solver.generateFieldState(sourceVal, ArrayField.getInstance(arrayQuery.getIndex()));
         insertTransition(
-            solver.getFieldAutomaton(),
+            solver,
             new Transition<>(sourceVal, ArrayField.getInstance(arrayQuery.getIndex()), genState));
         insertTransition(
-            solver.getFieldAutomaton(),
+            solver,
             new Transition<>(genState, EmptyField.getInstance(), fieldTarget));
       }
     }
@@ -1219,45 +1222,9 @@ public abstract class WeightedBoomerang<W extends Weight> {
   }
 
   private boolean insertTransition(
-      final WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> aut,
+      AbstractBoomerangSolver<W> solver,
       Transition<Field, INode<Node<ControlFlowGraph.Edge, Val>>> transition) {
-    if (!aut.nested()) {
-      return aut.addTransition(transition);
-    }
-    INode<Node<ControlFlowGraph.Edge, Val>> target = transition.getTarget();
-    if (!(target instanceof GeneratedState)) {
-      forwardFieldSummaries.putSummaryAutomaton(target, aut);
-
-      aut.registerListener(
-          (t, w, aut12) -> {
-            if (t.getStart() instanceof GeneratedState) {
-              WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> n =
-                  forwardFieldSummaries.getSummaryAutomaton(t.getStart());
-              if (n != null) {
-                aut12.addNestedAutomaton(n);
-              }
-            }
-          });
-      return aut.addTransition(transition);
-    }
-    WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> summary =
-        forwardFieldSummaries.getSummaryAutomaton(target);
-    if (summary == null) {
-      summary = aut.createNestedAutomaton(target);
-      forwardFieldSummaries.putSummaryAutomaton(target, summary);
-    }
-    final WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> nested = summary;
-    nested.registerListener(
-        (t, w, aut1) -> {
-          if (t.getStart() instanceof GeneratedState) {
-            WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> n =
-                forwardFieldSummaries.getSummaryAutomaton(t.getStart());
-            if (n != null) {
-              aut1.addNestedAutomaton(n);
-            }
-          }
-        });
-    return nested.addTransition(transition);
+    return solver.addFieldTransition(transition);
   }
 
   public class FieldWritePOI extends AbstractPOI<Edge, Val, Field> {

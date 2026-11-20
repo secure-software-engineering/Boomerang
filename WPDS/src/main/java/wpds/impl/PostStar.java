@@ -25,6 +25,18 @@ import wpds.interfaces.WPAUpdateListener;
 import wpds.interfaces.WPDSUpdateListener;
 
 public abstract class PostStar<N extends Location, D extends State, W extends Weight> {
+  private final NestedWeightedPAutomatons<N, D, W> summaries =
+      new NestedWeightedPAutomatons<>() {
+        @Override
+        public void putSummaryAutomaton(D target, WeightedPAutomaton<N, D, W> aut) {
+          PostStar.this.putSummaryAutomaton(target, aut);
+        }
+
+        @Override
+        public WeightedPAutomaton<N, D, W> getSummaryAutomaton(D target) {
+          return PostStar.this.getSummaryAutomaton(target);
+        }
+      };
   private IPushdownSystem<N, D, W> pds;
   private WeightedPAutomaton<N, D, W> fa;
 
@@ -338,38 +350,12 @@ public abstract class PostStar<N extends Location, D extends State, W extends We
     return automatonFor(trans).getWeightFor(trans);
   }
 
-  /**
-   * The automaton that holds a transition. With summaries, a transition belongs to the summary of
-   * its target state. A generated state gets its summary on first use; any other state without a
-   * summary belongs to {@link #fa}. The home of a transition must not change, or its weight is
-   * looked up where it was never stored.
-   */
   private WeightedPAutomaton<N, D, W> automatonFor(Transition<N, D> trans) {
-    if (!fa.nested()) {
-      return fa;
-    }
-    D target = trans.getTarget();
-    if (fa.isGeneratedState(target)) {
-      return summaryOf(target, fa);
-    }
-    WeightedPAutomaton<N, D, W> summary = getSummaryAutomaton(target);
-    return summary != null ? summary : fa;
+    return summaries.automatonFor(fa, trans);
   }
 
-  /**
-   * The summary of a generated state, created on first use. A summary another query created is
-   * nested into {@code context}, so that listeners on it see the summary's transitions.
-   */
   private WeightedPAutomaton<N, D, W> summaryOf(D state, WeightedPAutomaton<N, D, W> context) {
-    WeightedPAutomaton<N, D, W> summary = getSummaryAutomaton(state);
-    if (summary == null) {
-      summary = context.createNestedAutomaton(state);
-      putSummaryAutomaton(state, summary);
-      summary.setInitialAutomaton(fa);
-    } else if (summary != fa) {
-      context.addNestedAutomaton(summary);
-    }
-    return summary;
+    return summaries.summaryOf(state, fa, context);
   }
 
   public abstract void putSummaryAutomaton(D target, WeightedPAutomaton<N, D, W> aut);
