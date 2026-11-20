@@ -620,7 +620,7 @@ public abstract class WeightedBoomerang<W extends Weight> {
       @Override
       public WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W>
           getSummaryAutomaton(INode<Node<ControlFlowGraph.Edge, Val>> target) {
-        if (target.fact().equals(sourceQuery.asNode())) {
+        if (sourceQuery != null && target.fact().equals(sourceQuery.asNode())) {
           return queryToSolvers.getOrCreate(sourceQuery).getFieldAutomaton();
         }
         return summaries.getSummaryAutomaton(target);
@@ -1233,19 +1233,28 @@ public abstract class WeightedBoomerang<W extends Weight> {
             if (t.getStart() instanceof GeneratedState) {
               WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> n =
                   forwardFieldSummaries.getSummaryAutomaton(t.getStart());
-              aut12.addNestedAutomaton(n);
+              if (n != null) {
+                aut12.addNestedAutomaton(n);
+              }
             }
           });
       return aut.addTransition(transition);
     }
-    final WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> nested =
+    WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> summary =
         forwardFieldSummaries.getSummaryAutomaton(target);
+    if (summary == null) {
+      summary = aut.createNestedAutomaton(target);
+      forwardFieldSummaries.putSummaryAutomaton(target, summary);
+    }
+    final WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> nested = summary;
     nested.registerListener(
         (t, w, aut1) -> {
           if (t.getStart() instanceof GeneratedState) {
             WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> n =
                 forwardFieldSummaries.getSummaryAutomaton(t.getStart());
-            aut1.addNestedAutomaton(n);
+            if (n != null) {
+              aut1.addNestedAutomaton(n);
+            }
           }
         });
     return nested.addTransition(transition);

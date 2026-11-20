@@ -281,8 +281,8 @@ public abstract class PostStar<N extends Location, D extends State, W extends We
           update(calleeTransition, fa.getOne());
         } else {
           if (!fa.isGeneratedState(irState)) throw new RuntimeException("State must be generated");
-          final WeightedPAutomaton<N, D, W> summary =
-              getOrCreateSummaryAutomaton(irState, calleeTransition, fa.getOne(), aut);
+          final WeightedPAutomaton<N, D, W> summary = summaryOf(irState, aut);
+          summary.addWeightForTransition(calleeTransition, fa.getOne());
           summary.registerListener(
               new WPAUpdateListener<N, D, W>() {
 
@@ -331,33 +331,45 @@ public abstract class PostStar<N extends Location, D extends State, W extends We
   }
 
   private void update(Transition<N, D> trans, W weight) {
-    if (!fa.nested()) {
-      fa.addWeightForTransition(trans, weight);
-    } else {
-      getSummaryAutomaton(trans.getTarget()).addWeightForTransition(trans, weight);
-    }
+    automatonFor(trans).addWeightForTransition(trans, weight);
   }
 
   private W getWeightFor(Transition<N, D> trans) {
-    if (!fa.nested()) {
-      return fa.getWeightFor(trans);
-    } else {
-      return getSummaryAutomaton(trans.getTarget()).getWeightFor(trans);
-    }
+    return automatonFor(trans).getWeightFor(trans);
   }
 
-  private WeightedPAutomaton<N, D, W> getOrCreateSummaryAutomaton(
-      D target, Transition<N, D> transition, W weight, WeightedPAutomaton<N, D, W> context) {
-    WeightedPAutomaton<N, D, W> aut = getSummaryAutomaton(target);
-    if (aut == null) {
-      aut = context.createNestedAutomaton(target);
-      putSummaryAutomaton(target, aut);
-      aut.setInitialAutomaton(fa);
-    } else {
-      context.addNestedAutomaton(aut);
+  /**
+   * The automaton that holds a transition. With summaries, a transition belongs to the summary of
+   * its target state. A generated state gets its summary on first use; any other state without a
+   * summary belongs to {@link #fa}. The home of a transition must not change, or its weight is
+   * looked up where it was never stored.
+   */
+  private WeightedPAutomaton<N, D, W> automatonFor(Transition<N, D> trans) {
+    if (!fa.nested()) {
+      return fa;
     }
-    aut.addWeightForTransition(transition, weight);
-    return aut;
+    D target = trans.getTarget();
+    if (fa.isGeneratedState(target)) {
+      return summaryOf(target, fa);
+    }
+    WeightedPAutomaton<N, D, W> summary = getSummaryAutomaton(target);
+    return summary != null ? summary : fa;
+  }
+
+  /**
+   * The summary of a generated state, created on first use. A summary another query created is
+   * nested into {@code context}, so that listeners on it see the summary's transitions.
+   */
+  private WeightedPAutomaton<N, D, W> summaryOf(D state, WeightedPAutomaton<N, D, W> context) {
+    WeightedPAutomaton<N, D, W> summary = getSummaryAutomaton(state);
+    if (summary == null) {
+      summary = context.createNestedAutomaton(state);
+      putSummaryAutomaton(state, summary);
+      summary.setInitialAutomaton(fa);
+    } else if (summary != fa) {
+      context.addNestedAutomaton(summary);
+    }
+    return summary;
   }
 
   public abstract void putSummaryAutomaton(D target, WeightedPAutomaton<N, D, W> aut);

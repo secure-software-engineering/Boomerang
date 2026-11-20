@@ -14,7 +14,6 @@
  */
 package test.options.boomerang;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.options.OptionAssertions;
@@ -35,7 +34,6 @@ public class FieldSummaryTest {
     OptionAssertions.queryFor(layer.layer.field);
   }
 
-  @Disabled("TODO Throws NullPointerException")
   @Test
   @TestOptions(
       expectedAllocSites = {"summary", "null"},
