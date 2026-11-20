@@ -16,7 +16,6 @@ package test.cases.lists;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
@@ -24,7 +23,6 @@ import test.core.QueryMethods;
 import test.core.TestConfig;
 import test.core.selfrunning.AllocatedObject;
 
-@Disabled("Didn't work before, doesn't now")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 @TestConfig(
     includedClasses = {
