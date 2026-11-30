@@ -14,15 +14,20 @@
  */
 package boomerang.scope.soot;
 
+import boomerang.scope.ControlFlowGraph;
 import boomerang.scope.Field;
 import boomerang.scope.Statement;
+import boomerang.scope.SyntheticNopStatement;
 import boomerang.scope.Type;
 import boomerang.scope.Val;
 import boomerang.scope.soot.jimple.JimpleMethod;
 import boomerang.scope.soot.jimple.JimplePhantomMethod;
 import boomerang.scope.soot.jimple.JimpleWrappedClass;
 import boomerang.scope.test.MethodSignature;
+import boomerang.scope.test.SyntheticNopAssertions;
 import boomerang.scope.test.targets.ScopeTarget;
+import boomerang.scope.test.targets.StartPointTarget;
+import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import soot.Scene;
@@ -67,6 +72,9 @@ public class SootScopeTest {
     boolean checkedVal = false;
 
     for (Statement statement : jimpleMethod.getStatements()) {
+      if (statement instanceof SyntheticNopStatement) {
+        continue;
+      }
       // Test statement factory and converter
       Stmt sootStmt = SootScopeConverter.extractSootStatement(statement);
       Statement newStmt = SootScopeConverter.createJimpleStatement(sootStmt, jimpleMethod);
@@ -106,5 +114,55 @@ public class SootScopeTest {
     Assertions.assertTrue(checkedField);
     Assertions.assertTrue(checkedType);
     Assertions.assertTrue(checkedVal);
+  }
+
+  @Test
+  public void entryNopIsTheOnlyStartPoint() {
+    // the handler starts with $e := @caughtexception and is no start point
+    SyntheticNopStatement entry =
+        SyntheticNopAssertions.assertEntryNop(cfgOf("methodWithHandler", "int", List.of("int")));
+    Assertions.assertTrue(entry.getNext().isIdentityStmt());
+  }
+
+  @Test
+  public void entryNopPrecedesACallAsFirstStatement() {
+    SyntheticNopStatement entry =
+        SyntheticNopAssertions.assertEntryNop(cfgOf("delegate", "int", List.of()));
+    Assertions.assertTrue(entry.getNext().containsInvokeExpr());
+  }
+
+  @Test
+  public void entryNopPrecedesALoopHead() {
+    // the first statement is reached from the entry nop and from the back edge
+    Assertions.assertEquals(
+        2,
+        SyntheticNopAssertions.countEdgesIntoFirstStatement(
+            cfgOf("loopAtStart", "void", List.of())));
+  }
+
+  @Test
+  public void branchesOfAnIfStatementHaveEdgesOfTheirOwn() {
+    // Soot's jb removes the if statement of emptyBranch, whose branches both lead to the return
+    SyntheticNopAssertions.assertBranchNops(cfgOf("emptyBranch", "void", List.of("int")));
+    Assertions.assertTrue(
+        SyntheticNopAssertions.assertBranchNops(cfgOf("loopAtStart", "void", List.of())) > 0);
+  }
+
+  @Test
+  public void branchTargetHasASingleIncomingEdge() {
+    // `flag = !flag` may compile to a second if statement
+    Assertions.assertTrue(
+        SyntheticNopAssertions.assertBranchNops(cfgOf("joinBeforeCall", "int", List.of("int")))
+            > 0);
+  }
+
+  private static ControlFlowGraph cfgOf(String name, String returnType, List<String> params) {
+    SootSetup sootSetup = new SootSetup();
+    sootSetup.setupSoot(StartPointTarget.class.getName());
+    SootMethod method =
+        sootSetup.resolveMethod(
+            new MethodSignature(StartPointTarget.class.getName(), name, returnType, params));
+    method.retrieveActiveBody();
+    return SootScopeConverter.createJimpleMethod(method, Scene.v()).getControlFlowGraph();
   }
 }

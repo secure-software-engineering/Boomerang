@@ -14,6 +14,7 @@
  */
 package boomerang.scope.opal
 
+import boomerang.scope.SyntheticNopStatement
 import boomerang.scope.test.MethodSignature
 import boomerang.scope.test.targets.ScopeTarget
 import org.junit.jupiter.api.Assertions
@@ -58,7 +59,7 @@ class OpalScopeTest {
     var checkedType = false
     var checkedVal = false
 
-    opalMethod.getStatements.asScala.foreach(statement => {
+    opalMethod.getStatements.asScala.filterNot(_.isInstanceOf[SyntheticNopStatement]).foreach(statement => {
       // Test statement factory and converter
       val opalStmt = OpalScopeConverter.extractOpalStatement(statement)
       val newStmt = OpalScopeConverter.createOpalStatement(opalStmt, opalMethod)
