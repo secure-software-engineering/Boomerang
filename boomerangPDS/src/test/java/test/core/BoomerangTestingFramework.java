@@ -28,6 +28,8 @@ import boomerang.scope.DataFlowScope;
 import boomerang.scope.Field;
 import boomerang.scope.FrameworkScope;
 import boomerang.scope.InvokeExpr;
+import boomerang.scope.Method;
+import boomerang.scope.Statement;
 import boomerang.scope.Val;
 import boomerang.scope.fields.EmptyField;
 import boomerang.solver.ForwardBoomerangSolver;
@@ -137,6 +139,9 @@ public class BoomerangTestingFramework extends TestingFramework {
     if (queryDetector.integerQueries) {
       // Integer queries are checked against the values in the query's string argument
       expectedAllocationSites = Collections.emptySet();
+      if (queryForCallSites.isEmpty()) {
+        Assertions.fail("Did not find any integer query. Nothing is tested");
+      }
     } else {
       PreAnalysis an =
           new PreAnalysis(frameworkScope, new AllocationSiteOf(AllocatedObject.class.getName()));
@@ -259,7 +264,7 @@ public class BoomerangTestingFramework extends TestingFramework {
       ControlFlowGraph.Edge stmt = q.cfgEdge();
       InvokeExpr ie = stmt.getTarget().getInvokeExpr();
       Val arg = ie.getArg(1);
-      Collection<String> expectedResults = parse(arg);
+      Collection<String> expectedResults = parse(resolveStringConstant(stmt.getMethod(), arg));
       LOGGER.info("Expected results: {}", String.join("\n - ", expectedResults));
       boolean imprecise = false;
       for (Node<ControlFlowGraph.Edge, Val> v : backwardResults) {
@@ -278,6 +283,19 @@ public class BoomerangTestingFramework extends TestingFramework {
         imprecisionErrors.add(new Error(analysis + " Imprecise results!"));
       }
     }
+  }
+
+  /** Opal passes string constants through a local variable that is defined once. */
+  private static Val resolveStringConstant(Method method, Val arg) {
+    if (arg.isStringConstant()) {
+      return arg;
+    }
+    for (Statement s : method.getStatements()) {
+      if (s.isAssignStmt() && s.getLeftOp().equals(arg) && s.getRightOp().isStringConstant()) {
+        return s.getRightOp();
+      }
+    }
+    return arg;
   }
 
   private static String constantValue(Val val) {
