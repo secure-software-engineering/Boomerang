@@ -70,7 +70,6 @@ object TacBodyBuilder {
     var stmtGraph =
       StmtGraph(propagatedTac, tacCfg, tacNaive.pcToIndex, exceptionHandlers)
 
-    stmtGraph = NopTransformer(stmtGraph)
     stmtGraph = NullifyFieldsTransformer(method, stmtGraph)
     stmtGraph = NopEliminator(stmtGraph)
 

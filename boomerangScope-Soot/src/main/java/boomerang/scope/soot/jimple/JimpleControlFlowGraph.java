@@ -14,95 +14,52 @@
  */
 package boomerang.scope.soot.jimple;
 
-import boomerang.scope.ControlFlowGraph;
+import boomerang.scope.AbstractControlFlowGraph;
 import boomerang.scope.Statement;
-import com.google.common.collect.HashMultimap;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Multimap;
-import java.util.Collection;
-import java.util.List;
+import soot.Body;
 import soot.Unit;
-import soot.UnitPatchingChain;
 import soot.jimple.IdentityStmt;
 import soot.jimple.Stmt;
 import soot.toolkits.graph.BriefUnitGraph;
 import soot.toolkits.graph.DirectedGraph;
 
-public class JimpleControlFlowGraph implements ControlFlowGraph {
+public class JimpleControlFlowGraph extends AbstractControlFlowGraph {
 
-  protected DirectedGraph<Unit> graph;
-
-  protected boolean cacheBuild = false;
-  protected List<Statement> startPointCache = Lists.newArrayList();
-  protected List<Statement> endPointCache = Lists.newArrayList();
-  protected Multimap<Statement, Statement> succsOfCache = HashMultimap.create();
-  protected Multimap<Statement, Statement> predsOfCache = HashMultimap.create();
-  protected List<Statement> statements = Lists.newArrayList();
-
-  protected JimpleMethod method;
+  protected final JimpleMethod method;
 
   public JimpleControlFlowGraph(JimpleMethod method) {
     this.method = method;
-    this.graph = new BriefUnitGraph(method.getDelegate().getActiveBody());
   }
 
-  public Collection<Statement> getStartPoints() {
-    buildCache();
-    return startPointCache;
-  }
+  @Override
+  protected void buildGraph() {
+    Body body = method.getDelegate().getActiveBody();
+    DirectedGraph<Unit> graph = new BriefUnitGraph(body);
 
-  protected void buildCache() {
-    if (cacheBuild) return;
-    cacheBuild = true;
-    List<Unit> heads = graph.getHeads();
-    for (Unit u : heads) {
-      // We add a nop statement to the body and ignore IdentityStmt ($stack14 := @caughtexception)
-      if (u instanceof IdentityStmt) {
-        continue;
-      }
-      Statement stmt = JimpleStatement.create((Stmt) u, method);
-      startPointCache.add(stmt);
+    Unit first = body.getUnits().isEmpty() ? null : body.getUnits().getFirst();
+    if (first != null) {
+      setEntry(statement(first));
     }
-    List<Unit> tails = graph.getTails();
-    for (Unit u : tails) {
-      Statement stmt = JimpleStatement.create((Stmt) u, method);
-      endPointCache.add(stmt);
+    for (Unit head : graph.getHeads()) {
+      // exception handlers ($e := @caughtexception) are heads of the graph, not of the method
+      if (head != first && !(head instanceof IdentityStmt)) {
+        addStartPoint(statement(head));
+      }
+    }
+    for (Unit tail : graph.getTails()) {
+      addEndPoint(statement(tail));
     }
 
-    UnitPatchingChain units = method.getDelegate().getActiveBody().getUnits();
-    for (Unit u : units) {
-      Statement first = JimpleStatement.create((Stmt) u, method);
-      statements.add(first);
-
-      for (Unit succ : graph.getSuccsOf(u)) {
-        Statement succStmt = JimpleStatement.create((Stmt) succ, method);
-        succsOfCache.put(first, succStmt);
-      }
-
-      for (Unit pred : graph.getPredsOf(u)) {
-        Statement predStmt = JimpleStatement.create((Stmt) pred, method);
-        predsOfCache.put(first, predStmt);
+    for (Unit unit : body.getUnits()) {
+      Statement statement = statement(unit);
+      addStatement(statement);
+      for (Unit succ : graph.getSuccsOf(unit)) {
+        addEdge(statement, statement(succ));
       }
     }
   }
 
-  public Collection<Statement> getEndPoints() {
-    buildCache();
-    return endPointCache;
-  }
-
-  public Collection<Statement> getSuccsOf(Statement curr) {
-    buildCache();
-    return succsOfCache.get(curr);
-  }
-
-  public Collection<Statement> getPredsOf(Statement curr) {
-    buildCache();
-    return predsOfCache.get(curr);
-  }
-
-  public List<Statement> getStatements() {
-    buildCache();
-    return statements;
+  private Statement statement(Unit unit) {
+    return JimpleStatement.create((Stmt) unit, method);
   }
 }
