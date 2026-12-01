@@ -21,7 +21,8 @@ import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
 
 @Disabled(
-    "Cannot be tested because exceptions are instantiated implicitly (i.e. no 'new Exception()'")
+    "Boomerang has no data flow from a throw to a catch: the control flow graphs have no"
+        + " exceptional edges and the flow functions kill all facts at throw and catch statements")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class ExceptionTest {
 
@@ -31,7 +32,7 @@ public class ExceptionTest {
       throwException();
     } catch (MyException e) {
       ExceptionAlloc object = e.field;
-      QueryMethods.queryFor(e);
+      QueryMethods.queryFor(object);
     }
   }
 
@@ -41,12 +42,12 @@ public class ExceptionTest {
       throwRuntimeException();
     } catch (MyRuntimeException e) {
       ExceptionAlloc object = e.field;
-      QueryMethods.queryFor(e);
+      QueryMethods.queryFor(object);
     }
   }
 
   private void throwRuntimeException() {
-    new MyRuntimeException(new ExceptionAlloc());
+    throw new MyRuntimeException(new ExceptionAlloc());
   }
 
   private static class MyRuntimeException extends RuntimeException {
