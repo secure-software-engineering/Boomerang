@@ -14,7 +14,6 @@
  */
 package test.cases.threading;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.TestingFramework;
@@ -25,7 +24,8 @@ import test.core.TestParameters;
 import test.core.selfrunning.AllocatedObject;
 
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
-@TestConfig(includedClasses = {"java.lang.Thread"})
+// Since JDK 19, Thread keeps its Runnable in the nested Thread$FieldHolder
+@TestConfig(includedClasses = {"java.lang.Thread", "java.lang.Thread$FieldHolder"})
 public class InnerClassWithThreadTest {
 
   private static ThreadingAlloc param;
@@ -55,8 +55,9 @@ public class InnerClassWithThreadTest {
     t.start();
   }
 
-  @Disabled
   @Test
+  @TestParameters(
+      skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
   public void runWithThread() {
     final ThreadingAlloc u = new ThreadingAlloc();
     Runnable r =
