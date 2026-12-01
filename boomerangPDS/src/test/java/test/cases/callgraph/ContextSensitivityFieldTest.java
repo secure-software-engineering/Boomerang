@@ -14,32 +14,31 @@
  */
 package test.cases.callgraph;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
+import test.core.TestParameters;
 
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class ContextSensitivityFieldTest {
 
-  @Disabled("Method WrongSubclass.foo(Object o) is incorrectly marked as reachable.")
   @Test
+  @TestParameters(requiresOnTheFlyCallGraph = true)
   public void testOnlyCorrectContextInCallGraph() {
     wrongContext();
     SuperClass type = new CorrectSubclass();
-    Object alloc = method(type);
+    Object alloc = method(type, new CallGraphAlloc());
     QueryMethods.queryFor(alloc);
   }
 
   public void wrongContext() {
     SuperClass type = new WrongSubclass();
-    method(type);
+    method(type, new Object());
   }
 
-  public Object method(SuperClass type) {
-    CallGraphAlloc alloc = new CallGraphAlloc();
-    type.foo(alloc);
+  public Object method(SuperClass type, Object o) {
+    type.foo(o);
     return type.getO();
   }
 
