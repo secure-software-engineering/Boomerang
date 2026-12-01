@@ -23,6 +23,7 @@ import boomerang.scope.opal.tac.OpalMethodInvokeExpr
 import boomerang.scope.opal.tac.OpalPhantomMethod
 import boomerang.scope.opal.tac.OpalStatement
 import boomerang.scope.opal.transformation.TacBodyBuilder
+import org.opalj.br.ClassType
 import org.opalj.br.DefinedMethod
 import org.opalj.br.Method
 import org.opalj.br.MultipleDefinedMethods
@@ -102,9 +103,42 @@ class OpalCallGraph(
                 addEdge(new Edge(srcStatement, targetMethod))
               })
           }
+
+          // OPAL treats static initializers as entry points without callers. Like Soot and
+          // SootUp, connect them to the static calls that trigger the class initialization,
+          // so that data flowing out of a <clinit> can return to a calling context
+          if (srcStatement.getInvokeExpr.isStaticInvokeExpr) {
+            addStaticInitializerEdges(srcStatement, method.definedMethod, callee.method.declaringClassType)
+          }
         })
       }
     })
+  }
+
+  /**
+   * Adds edges from a static call site to the static initializers of the callee's declaring
+   * class and its superclasses, i.e. the classes that the JVM initializes before executing the
+   * call (JVMS 5.5).
+   */
+  private def addStaticInitializerEdges(
+      callSite: OpalStatement,
+      caller: Method,
+      declaringClass: ClassType
+  ): Unit = {
+    var current: Option[ClassType] = Some(declaringClass)
+
+    while (current.isDefined) {
+      project.classFile(current.get) match {
+        case Some(classFile) =>
+          classFile.staticInitializer.foreach(clinit => {
+            if (clinit.body.isDefined && clinit != caller) {
+              addEdge(new Edge(callSite, OpalMethod.of(clinit, project)))
+            }
+          })
+          current = classFile.superclassType
+        case None => current = None
+      }
+    }
   }
 
   private def getPcForInvokeExpr(invokeExpr: InvokeExpr): Int = {

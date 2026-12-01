@@ -16,16 +16,13 @@ package test.cases.statics;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import test.TestingFramework;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
-import test.core.TestParameters;
 
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class SingletonTest {
 
   @Test
-  @TestParameters(skipFramework = TestingFramework.Framework.OPAL)
   public void doubleSingleton() {
     StaticsAlloc singleton = i();
     Object alias = singleton;
@@ -37,6 +34,12 @@ public class SingletonTest {
     StaticsAlloc singleton = objectGetter.getG();
     Object alias = singleton;
     QueryMethods.queryFor(alias);
+  }
+
+  @Test
+  public void singletonDirect() {
+    StaticsAlloc singleton = alloc;
+    QueryMethods.queryFor(singleton);
   }
 
   public static StaticsAlloc i() {
@@ -64,4 +67,6 @@ public class SingletonTest {
           instance = new StaticsAlloc();
         }
       };
+
+  private static final StaticsAlloc alloc = objectGetter.getG();
 }
