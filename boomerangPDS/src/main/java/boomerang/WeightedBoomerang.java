@@ -64,8 +64,10 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Table;
 import com.google.common.collect.Table.Cell;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -744,7 +746,12 @@ public abstract class WeightedBoomerang<W extends Weight> {
               .getFieldAutomaton()
               .registerListener(
                   new ArrayAllocationListener(
-                      ((ArrayField) t.getLabel()).getIndex(), t.getTarget(), val, key, node));
+                      List.of(((ArrayField) t.getLabel()).getIndex()),
+                      Set.of(t.getStart(), t.getTarget()),
+                      t.getTarget(),
+                      val,
+                      key,
+                      node));
         } else {
           forwardQuery = new ForwardQuery(node.stmt(), val);
           forwardSolve(forwardQuery);
@@ -764,22 +771,30 @@ public abstract class WeightedBoomerang<W extends Weight> {
     }
   }
 
+  /**
+   * Collects the array indices on the field stack of an array allocation. The indices start the
+   * forward queries for the array's elements, which may lie in sub-arrays of a multi-dimensional
+   * array allocation.
+   */
   private final class ArrayAllocationListener
       extends WPAStateListener<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> {
 
-    private final int arrayAccessIndex;
+    private final List<Integer> indices;
+    private final Set<INode<Node<ControlFlowGraph.Edge, Val>>> visitedStates;
     private final AllocVal val;
     private final BackwardQuery key;
     private final Node<ControlFlowGraph.Edge, Val> node;
 
     public ArrayAllocationListener(
-        int arrayAccessIndex,
+        List<Integer> indices,
+        Set<INode<Node<ControlFlowGraph.Edge, Val>>> visitedStates,
         INode<Node<ControlFlowGraph.Edge, Val>> target,
         AllocVal val,
         BackwardQuery key,
         Node<ControlFlowGraph.Edge, Val> node) {
       super(target);
-      this.arrayAccessIndex = arrayAccessIndex;
+      this.indices = indices;
+      this.visitedStates = visitedStates;
       this.val = val;
       this.key = key;
       this.node = node;
@@ -790,17 +805,34 @@ public abstract class WeightedBoomerang<W extends Weight> {
         Transition<Field, INode<Node<ControlFlowGraph.Edge, Val>>> t,
         W w,
         WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> weightedPAutomaton) {
-      if (t.getLabel().equals(EmptyField.getInstance())) {
-        ForwardQueryArray forwardQuery = new ForwardQueryArray(node.stmt(), val, arrayAccessIndex);
+      if (t.getLabel().equals(EmptyField.getInstance()) && indices.size() == 1) {
+        ForwardQueryArray forwardQuery = new ForwardQueryArray(node.stmt(), val, indices.get(0));
         forwardSolve(forwardQuery);
         queryGraph.addEdge(key, node, forwardQuery);
       }
       if (t.getLabel() instanceof ArrayField) {
+        List<Integer> extendedIndices = new ArrayList<>(indices);
+        extendedIndices.add(((ArrayField) t.getLabel()).getIndex());
+
         ForwardQueryMultiDimensionalArray forwardQuery =
-            new ForwardQueryMultiDimensionalArray(
-                node.stmt(), val, arrayAccessIndex, ((ArrayField) t.getLabel()).getIndex());
+            new ForwardQueryMultiDimensionalArray(node.stmt(), val, extendedIndices);
         forwardSolve(forwardQuery);
         queryGraph.addEdge(key, node, forwardQuery);
+
+        // Deeper dimensions; stop at cycles in the field automaton
+        if (!visitedStates.contains(t.getTarget())) {
+          Set<INode<Node<ControlFlowGraph.Edge, Val>>> extendedVisitedStates =
+              new HashSet<>(visitedStates);
+          extendedVisitedStates.add(t.getTarget());
+          weightedPAutomaton.registerListener(
+              new ArrayAllocationListener(
+                  List.copyOf(extendedIndices),
+                  Set.copyOf(extendedVisitedStates),
+                  t.getTarget(),
+                  val,
+                  key,
+                  node));
+        }
       }
     }
 
@@ -816,10 +848,8 @@ public abstract class WeightedBoomerang<W extends Weight> {
 
     @Override
     public int hashCode() {
-      final int prime = 31;
-      int result = super.hashCode();
-      result = prime * result + getEnclosingInstance().hashCode();
-      return result;
+      return java.util.Objects.hash(
+          super.hashCode(), getEnclosingInstance(), indices, visitedStates, val, key, node);
     }
 
     @Override
@@ -828,7 +858,12 @@ public abstract class WeightedBoomerang<W extends Weight> {
       if (!super.equals(obj)) return false;
       if (getClass() != obj.getClass()) return false;
       ArrayAllocationListener other = (ArrayAllocationListener) obj;
-      return getEnclosingInstance().equals(other.getEnclosingInstance());
+      return getEnclosingInstance().equals(other.getEnclosingInstance())
+          && indices.equals(other.indices)
+          && visitedStates.equals(other.visitedStates)
+          && val.equals(other.val)
+          && key.equals(other.key)
+          && node.equals(other.node);
     }
   }
 
@@ -1165,20 +1200,18 @@ public abstract class WeightedBoomerang<W extends Weight> {
         ForwardQueryMultiDimensionalArray arrayQuery = ((ForwardQueryMultiDimensionalArray) query);
         Node<ControlFlowGraph.Edge, Val> node =
             new Node<>(query.cfgEdge(), query.getAllocVal().getDelegate());
-        SingleNode<Node<ControlFlowGraph.Edge, Val>> sourveVal = new SingleNode<>(node);
-        INode<Node<ControlFlowGraph.Edge, Val>> genState1 =
-            solver.generateFieldState(sourveVal, ArrayField.getInstance(arrayQuery.getIndex1()));
-        insertTransition(
-            solver,
-            new Transition<>(sourveVal, ArrayField.getInstance(arrayQuery.getIndex1()), genState1));
-        INode<Node<ControlFlowGraph.Edge, Val>> genState2 =
-            solver.generateFieldState(sourveVal, ArrayField.getInstance(arrayQuery.getIndex2()));
-        insertTransition(
-            solver,
-            new Transition<>(genState1, ArrayField.getInstance(arrayQuery.getIndex2()), genState2));
-        insertTransition(
-            solver,
-            new Transition<>(genState2, EmptyField.getInstance(), fieldTarget));
+        SingleNode<Node<ControlFlowGraph.Edge, Val>> sourceVal = new SingleNode<>(node);
+        INode<Node<ControlFlowGraph.Edge, Val>> current = sourceVal;
+        for (Integer index : arrayQuery.getIndices()) {
+          ArrayField arrayField = ArrayField.getInstance(index);
+          // Generate the states from the previous state, so that repeated indices get distinct
+          // states
+          INode<Node<ControlFlowGraph.Edge, Val>> genState =
+              solver.generateFieldState(current, arrayField);
+          insertTransition(solver, new Transition<>(current, arrayField, genState));
+          current = genState;
+        }
+        insertTransition(solver, new Transition<>(current, EmptyField.getInstance(), fieldTarget));
       } else {
         ForwardQueryArray arrayQuery = ((ForwardQueryArray) query);
         Node<ControlFlowGraph.Edge, Val> node =
