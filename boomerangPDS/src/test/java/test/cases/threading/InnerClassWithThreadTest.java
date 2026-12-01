@@ -30,8 +30,9 @@ public class InnerClassWithThreadTest {
 
   private static ThreadingAlloc param;
 
-  @Disabled
   @Test
+  @TestParameters(
+      skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
   public void runWithThreadStatic() {
     param = new ThreadingAlloc();
     Runnable r =
