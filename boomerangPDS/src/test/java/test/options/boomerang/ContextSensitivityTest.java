@@ -21,10 +21,12 @@ import test.options.OptionAssertions;
 import test.options.OptionsTestInterceptor;
 import test.options.TestOptions;
 
-@Disabled("TODO Does not seem to work correctly")
 @ExtendWith(OptionsTestInterceptor.class)
 public class ContextSensitivityTest {
 
+  @Disabled(
+      "Imprecise: the aliases of 'c' at the field store in setField are computed without the"
+          + " calling context, so the value stored via c2 is imported into c1, too")
   @Test
   @TestOptions(expectedAllocSites = {"first"})
   public void positiveContextSensitivityTest() {
@@ -38,13 +40,37 @@ public class ContextSensitivityTest {
   @Test
   @TestOptions(
       expectedAllocSites = {"first", "second"},
-      contextSensitivity = false)
+      contextSensitivity = false,
+      requiresStaticCallGraph = true)
   public void negativeContextSensitivityTest() {
     ClassWithField c1 = new ClassWithField();
     ClassWithField c2 = new ClassWithField();
     setField(c1, "first");
     setField(c2, "second");
     OptionAssertions.queryFor(c1.field);
+  }
+
+  @Test
+  @TestOptions(expectedAllocSites = {"first"})
+  public void positiveContextSensitivityReturnTest() {
+    String first = identity("first");
+    String second = identity("second");
+    OptionAssertions.queryFor(first);
+  }
+
+  @Test
+  @TestOptions(
+      expectedAllocSites = {"first", "second"},
+      contextSensitivity = false,
+      requiresStaticCallGraph = true)
+  public void negativeContextSensitivityReturnTest() {
+    String first = identity("first");
+    String second = identity("second");
+    OptionAssertions.queryFor(first);
+  }
+
+  private static String identity(String s) {
+    return s;
   }
 
   private static void setField(ClassWithField c, String s) {

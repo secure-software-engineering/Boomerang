@@ -43,6 +43,7 @@ import com.google.common.collect.Table;
 import com.google.common.collect.Tables;
 import java.util.AbstractMap;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -495,6 +496,41 @@ public abstract class AbstractBoomerangSolver<W extends Weight>
   public ControlFlowGraph.Edge epsilonStmt() {
     return ControlFlowGraph.Edge.epsilon();
   }
+
+  @Override
+  protected boolean isInSameMethod(Edge stmt, Edge otherStmt) {
+    return stmt.getMethod().equals(otherStmt.getMethod());
+  }
+
+  private final Set<Method> contextInsensitiveCallees = new HashSet<>();
+
+  @Override
+  protected void onContextInsensitiveExit(Edge exitStmt) {
+    Method callee = exitStmt.getMethod();
+    if (!contextInsensitiveCallees.add(callee)) {
+      return;
+    }
+    icfg.addCallerListener(
+        new CallerListener<>() {
+          @Override
+          public Method getObservedCallee() {
+            return callee;
+          }
+
+          @Override
+          public void onCallerAdded(Statement callSite, Method caller) {
+            if (!dataFlowScope.isExcluded(caller)) {
+              addContextInsensitiveCallSites(callSite, exitStmt);
+            }
+          }
+        });
+  }
+
+  /**
+   * Reports the edges at a call site that {@link #applyCallSummary} expects for a context
+   * insensitive return from the callee.
+   */
+  protected abstract void addContextInsensitiveCallSites(Statement callSite, Edge stmtInCallee);
 
   @Override
   public Field fieldWildCard() {

@@ -608,9 +608,71 @@ public abstract class SyncPDSSolver<
         addCallRule(
             new PopRule<>(
                 wrap(curr.fact()), curr.stmt(), wrap((Fact) location), getCallWeights().pop(curr)));
+      } else {
+        addContextInsensitiveExit(curr.stmt(), (Fact) location);
       }
     }
   }
+
+  /*
+   * Without context sensitivity, calls are not pushed onto the call stack, so no pop rule can
+   * match a return with its call site. Instead, every exit of a callee is connected to every call
+   * site of the callee. Subclasses report the call sites via addContextInsensitiveCallSite once
+   * onContextInsensitiveExit announced an exit of the callee.
+   */
+  private final Set<Entry<Stmt, Stmt>> contextInsensitiveCallSites = new LinkedHashSet<>();
+  private final Set<Node<Stmt, Fact>> contextInsensitiveExits = new LinkedHashSet<>();
+
+  private void addContextInsensitiveExit(Stmt exitStmt, Fact returnedFact) {
+    if (!contextInsensitiveExits.add(new Node<>(exitStmt, returnedFact))) {
+      return;
+    }
+    for (Entry<Stmt, Stmt> callSite : Lists.newArrayList(contextInsensitiveCallSites)) {
+      applyContextInsensitiveSummary(callSite.getKey(), callSite.getValue(), exitStmt, returnedFact);
+    }
+    onContextInsensitiveExit(exitStmt);
+  }
+
+  /**
+   * Called when the analysis is context-insensitive and data flows out of a callee at the given
+   * exit statement. Implementations report each call site of the callee with {@link
+   * #addContextInsensitiveCallSite}.
+   */
+  protected void onContextInsensitiveExit(Stmt exitStmt) {}
+
+  /**
+   * Connects the exits of the callee that contains {@code stmtInCallee} with a call site of that
+   * callee, if the analysis is context-insensitive.
+   *
+   * @param callSite the call site as used by {@link #applyCallSummary(Object, Object, Object,
+   *     Object, Object)}
+   * @param stmtInCallee any statement in the callee
+   */
+  protected void addContextInsensitiveCallSite(Stmt callSite, Stmt stmtInCallee) {
+    if (!contextInsensitiveCallSites.add(new AbstractMap.SimpleEntry<>(callSite, stmtInCallee))) {
+      return;
+    }
+    for (Node<Stmt, Fact> exit : Lists.newArrayList(contextInsensitiveExits)) {
+      applyContextInsensitiveSummary(callSite, stmtInCallee, exit.stmt(), exit.fact());
+    }
+  }
+
+  private void applyContextInsensitiveSummary(
+      Stmt callSite, Stmt stmtInCallee, Stmt exitStmt, Fact returnedFact) {
+    if (!isInSameMethod(stmtInCallee, exitStmt)) {
+      return;
+    }
+    // Replaces the pop rule: the returned fact reaches the call site, where the call summary
+    // maps it to the caller's variables
+    addNormalCallFlow(new Node<>(exitStmt, returnedFact), new Node<>(callSite, returnedFact));
+    applyCallSummary(callSite, returnedFact, stmtInCallee, exitStmt, returnedFact);
+  }
+
+  /**
+   * Whether two statements belong to the same method. It is used to match the exits of a callee
+   * with its call sites when the analysis is context-insensitive.
+   */
+  protected abstract boolean isInSameMethod(Stmt stmt, Stmt otherStmt);
 
   private void applyCallSummary(Stmt callSite, Fact factInCallee, Stmt spInCallee) {
     callAutomaton.addSummaryListener(
@@ -718,10 +780,10 @@ public abstract class SyncPDSSolver<
                 succ.stmt(),
                 (Stmt) location,
                 getCallWeights().push(curr, succ, (Stmt) location)));
+        applyCallSummary((Stmt) location, succ.fact(), succ.stmt());
       } else {
         addNormalCallFlow(curr, succ);
       }
-      applyCallSummary((Stmt) location, succ.fact(), succ.stmt());
     }
   }
 
