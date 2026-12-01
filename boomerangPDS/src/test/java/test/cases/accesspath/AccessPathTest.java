@@ -217,6 +217,8 @@ public class AccessPathTest {
     use(t);
   }
 
+  // SootUp and Opal keep the copy 't = n'. The backward analysis then steps over the call to
+  // store(n, alloc) and misses the field write on n, while Soot propagates the copy and passes n.
   @Test
   @TestParameters(
       skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
