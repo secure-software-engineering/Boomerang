@@ -20,12 +20,31 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
+import test.core.TestConfig;
 import test.core.selfrunning.AllocatedObject;
 
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
+@TestConfig(
+    includedClasses = {
+      "java.util.Set",
+      "java.util.Collection",
+      "java.util.Iterator",
+      "java.util.Map",
+      "java.util.AbstractMap",
+      "java.util.AbstractCollection",
+      "java.util.AbstractSet",
+      "java.util.HashSet",
+      "java.util.HashMap",
+      "java.util.HashMap$Node",
+      "java.util.HashMap$KeySet",
+      "java.util.HashMap$HashIterator",
+      "java.util.HashMap$KeyIterator"
+    })
 public class HashSetsLongTest {
 
-  @Disabled
+  @Disabled(
+      "Times out after more than five minutes, even with a single element: the element is a key"
+          + " of the HashMap behind the set")
   @Test
   public void addAndRetrieve() {
     HashSet<Object> set = new HashSet<>();

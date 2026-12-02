@@ -24,7 +24,9 @@ import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
 import test.core.TestConfig;
 
-@Disabled("Figure out which classes from the JDK have to be included")
+@Disabled(
+    "Invalid program: TreeSet#add casts its elements to Comparable, which SetAlloc and Object"
+        + " are not. The included classes also lack TreeSet and TreeMap")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 @TestConfig(
     includedClasses = {
