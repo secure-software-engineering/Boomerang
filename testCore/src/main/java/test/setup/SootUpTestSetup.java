@@ -29,7 +29,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import sootup.callgraph.CallGraph;
 import sootup.callgraph.CallGraphAlgorithm;
-import boomerang.scope.sootup.ThreadAwareClassHierarchyAnalysisAlgorithm;
+import sootup.callgraph.ClassHierarchyAnalysisAlgorithm;
 import sootup.core.inputlocation.AnalysisInputLocation;
 import sootup.core.model.SootClassMember;
 import sootup.core.model.SourceType;
@@ -133,7 +133,7 @@ public class SootUpTestSetup implements TestSetup {
               }
             });
 
-    CallGraphAlgorithm cha = new ThreadAwareClassHierarchyAnalysisAlgorithm(view);
+    CallGraphAlgorithm cha = new ClassHierarchyAnalysisAlgorithm(view);
     CallGraph callGraph =
         cha.initialize(
             entryPoints.stream().map(SootClassMember::getSignature).collect(Collectors.toList()));
