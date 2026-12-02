@@ -29,6 +29,7 @@ import sootup.core.jimple.common.constant.Constant;
 import sootup.core.jimple.common.constant.NullConstant;
 import sootup.core.jimple.common.expr.AbstractInstanceInvokeExpr;
 import sootup.core.jimple.common.expr.AbstractInvokeExpr;
+import sootup.core.jimple.common.expr.JCastExpr;
 import sootup.core.jimple.common.expr.JDynamicInvokeExpr;
 import sootup.core.jimple.common.expr.JStaticInvokeExpr;
 import sootup.core.jimple.common.ref.JArrayRef;
@@ -50,6 +51,7 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
   private static final String CONSTRUCTOR = "<init>";
   private static final String LABEL = "varReplacer";
+  private static final String ARTIFICIAL_CAST_LOCAL = "#l";
   private int replaceCounter = 0;
 
   public BoomerangPreInterceptor() {
@@ -62,6 +64,7 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
   @Override
   public void interceptBody(Body.@NonNull BodyBuilder bodyBuilder, @NonNull View view) {
+    inlineArtificialCasts(bodyBuilder);
     addNopStatementsToMethod(bodyBuilder);
 
     if (bodyBuilder.getMethodSignature().getName().equals(CONSTRUCTOR)) {
@@ -70,6 +73,60 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
     if (transformConstantsSettings) {
       transformConstantsAtFieldWrites(bodyBuilder);
+    }
+  }
+
+  /**
+   * SootUp's TypeAssigner inserts a cast {@code #l0 = (T) x} before a statement whenever its class
+   * hierarchy cannot prove that the type of {@code x} is a subtype of {@code T}, e.g. because a
+   * class is not in the view ({@code HashMap} for an interface call {@code x.put(..)} on {@code
+   * Map}). The bytecode has no such cast, and the copy hides the base local from the analysis: the
+   * map model of Boomerang matches the base of a {@code Map.put} against the propagated fact.
+   * Use {@code x} directly again and remove the cast.
+   */
+  private void inlineArtificialCasts(Body.BodyBuilder body) {
+    MutableControlFlowGraph graph = body.getControlFlowGraph();
+    Set<Local> removedLocals = new HashSet<>();
+    for (Stmt stmt : new ArrayList<>(graph.getNodes())) {
+      if (!(stmt instanceof JAssignStmt)) {
+        continue;
+      }
+      JAssignStmt assign = (JAssignStmt) stmt;
+      if (!(assign.getLeftOp() instanceof Local)
+          || !(assign.getRightOp() instanceof JCastExpr)) {
+        continue;
+      }
+      Local temp = (Local) assign.getLeftOp();
+      Immediate op = ((JCastExpr) assign.getRightOp()).getOp();
+      // CastCounter names its locals #l<n>; bytecode locals cannot contain '#'
+      if (!temp.getName().startsWith(ARTIFICIAL_CAST_LOCAL) || !(op instanceof Local)) {
+        continue;
+      }
+      // CastCounter inserts the cast directly before the single statement that uses it
+      List<Stmt> succs = graph.successors(stmt);
+      if (succs.size() != 1) {
+        continue;
+      }
+      Stmt user = succs.get(0);
+      if (graph.predecessors(user).size() != 1
+          || graph.getNodes().stream()
+              .filter(s -> s != user && s != stmt)
+              .anyMatch(
+                  s -> s.getUses().contains(temp) || s.getDef().filter(temp::equals).isPresent())) {
+        continue;
+      }
+      Stmt newUser = user.withNewUse(temp, op);
+      if (newUser == null || newUser == user) {
+        continue;
+      }
+      graph.replaceNode(user, newUser);
+      graph.removeNode(stmt, true);
+      removedLocals.add(temp);
+    }
+    if (!removedLocals.isEmpty()) {
+      Set<Local> locals = new LinkedHashSet<>(body.getLocals());
+      locals.removeAll(removedLocals);
+      body.setLocals(locals);
     }
   }
 
