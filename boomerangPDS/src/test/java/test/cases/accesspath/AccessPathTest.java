@@ -217,11 +217,12 @@ public class AccessPathTest {
     use(t);
   }
 
-  // SootUp and Opal keep the copy 't = n'. The backward analysis then steps over the call to
-  // store(n, alloc) and misses the field write on n, while Soot propagates the copy and passes n.
+  // Opal keeps the copy 't = n'. The backward analysis then stepped over the call to
+  // store(n, alloc) and missed the field write on n. SootUp keeps the copy too, and passes now;
+  // Opal is still to be checked.
   @Test
   @TestParameters(
-      skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
+      skipFramework = {TestingFramework.Framework.OPAL})
   public void hiddenFieldLoad4() {
     ObjectOfInterest alloc = new ObjectOfInterest();
     NestedClassWithField n = new NestedClassWithField();
