@@ -44,6 +44,7 @@ import boomerang.scope.IInstanceFieldRef;
 import boomerang.scope.Method;
 import boomerang.scope.Statement;
 import boomerang.scope.StaticFieldVal;
+import boomerang.scope.Type;
 import boomerang.scope.Val;
 import boomerang.scope.fields.ArrayField;
 import boomerang.scope.fields.EmptyField;
@@ -800,6 +801,36 @@ public abstract class WeightedBoomerang<W extends Weight> {
     }
   }
 
+  /**
+   * Whether the allocation {@code val} may hold array elements {@code depth} dimensions deep. The
+   * backward flow ignores types, so its field stack may index into an allocation that is no array,
+   * like {@code null} or {@code new A()}, or index deeper than the array has dimensions. The forward
+   * queries for such elements cannot find anything but cost as much as the allocation's own query.
+   */
+  private static boolean canHoldArrayElements(AllocVal val, int depth) {
+    Val allocation = val.getAllocVal();
+    Type type;
+    if (allocation.isArrayAllocationVal()) {
+      type = allocation.getType();
+    } else if (allocation.isNewExpr() || allocation.isNull() || allocation.isConstant()) {
+      return false;
+    } else {
+      // An allocation site of a custom IAllocationSite, typed by the local it is assigned to
+      type = val.getType();
+    }
+    for (int i = 0; i < depth; i++) {
+      if (!type.isArrayType()) {
+        // Only these types can be arrays, too
+        String name = type.toString();
+        return name.equals("java.lang.Object")
+            || name.equals("java.lang.Cloneable")
+            || name.equals("java.io.Serializable");
+      }
+      type = type.getArrayBaseType();
+    }
+    return true;
+  }
+
   private final class EmptyFieldListener
       extends WPAStateListener<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> {
 
@@ -840,6 +871,10 @@ public abstract class WeightedBoomerang<W extends Weight> {
         AllocVal val = allocNode.get();
         ForwardQuery forwardQuery;
         if (t.getLabel() instanceof ArrayField) {
+          if (!canHoldArrayElements(val, 1)) {
+            // The backward flow ignores types, so it may reach an allocation that is no array
+            return;
+          }
           // An array element whose field the query reads, as in a.[i].f
           WeightedBoomerang.this
               .backwardSolverIns
@@ -922,6 +957,9 @@ public abstract class WeightedBoomerang<W extends Weight> {
       if (t.getLabel() instanceof ArrayField) {
         List<Integer> extendedIndices = new ArrayList<>(indices);
         extendedIndices.add(((ArrayField) t.getLabel()).getIndex());
+        if (!canHoldArrayElements(val, extendedIndices.size())) {
+          return;
+        }
 
         ForwardQueryMultiDimensionalArray forwardQuery =
             new ForwardQueryMultiDimensionalArray(node.stmt(), val, extendedIndices);
