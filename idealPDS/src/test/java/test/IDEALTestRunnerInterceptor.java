@@ -114,6 +114,9 @@ public class IDEALTestRunnerInterceptor
           framework == testingFramework.getFramework(),
           "Test is configured to be skipped with " + framework);
     }
+    Assumptions.assumeFalse(
+        parameters.requiresOnTheFlyCallGraph() && !options.onTheFlyCallGraph(),
+        "Test requires the on-the-fly call graph");
 
     testingFramework.analyze(
         testClassName,

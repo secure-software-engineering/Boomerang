@@ -162,7 +162,8 @@ public abstract class WeightedBoomerang<W extends Weight> {
 
                 @Override
                 protected boolean forceUnbalanced(INode<Val> node, Collection<INode<Val>> sources) {
-                  return sources.contains(rootQuery) && callAutomaton.isUnbalancedState(node);
+                  return sources.stream().anyMatch(rootQueries::contains)
+                      && callAutomaton.isUnbalancedState(node);
                 }
 
                 @Override
@@ -444,7 +445,20 @@ public abstract class WeightedBoomerang<W extends Weight> {
   private final Stopwatch analysisWatch = Stopwatch.createUnstarted();
   private final DataFlowScope dataFlowscope;
   private final CallGraph callGraph;
-  private INode<Val> rootQuery;
+  /**
+   * The start states of the backward queries that may return to any caller of their method. All
+   * backward queries share one solver, so it has to tell them apart by their start states. These
+   * are the first backward query and every later root query (e.g. of the call graph resolver) that
+   * starts in a method of {@link #contextFreeMethods}.
+   */
+  private final Set<INode<Val>> rootQueries = new HashSet<>();
+
+  /**
+   * The methods in which a top-level query starts: there, no calling context is known, so a query
+   * started there may return to any caller. A query started in another method was triggered by a
+   * flow that entered that method from a known call site and must stay in that context.
+   */
+  private final Set<Method> contextFreeMethods = new HashSet<>();
 
   public WeightedBoomerang(FrameworkScope frameworkScope) {
     this(frameworkScope, BoomerangOptions.DEFAULT());
@@ -1147,6 +1161,7 @@ public abstract class WeightedBoomerang<W extends Weight> {
     boolean timedout = false;
     try {
       queryGraph.addRoot(query);
+      contextFreeMethods.add(query.cfgEdge().getMethod());
       LOGGER.trace("Starting forward analysis of: {}", query);
       forwardSolve(query);
       LOGGER.trace(
@@ -1326,8 +1341,12 @@ public abstract class WeightedBoomerang<W extends Weight> {
     INode<Node<ControlFlowGraph.Edge, Val>> fieldTarget = solver.createQueryNodeField(query);
     INode<Val> callTarget =
         solver.generateCallState(new SingleNode<>(query.var()), query.cfgEdge());
-    if (rootQuery == null) {
-      rootQuery = callTarget;
+    Method method = query.cfgEdge().getMethod();
+    if (rootQueries.isEmpty()) {
+      contextFreeMethods.add(method);
+      rootQueries.add(callTarget);
+    } else if (queryGraph.isRoot(query) && contextFreeMethods.contains(method)) {
+      rootQueries.add(callTarget);
     }
     solver.solve(
         query.asNode(), EmptyField.getInstance(), fieldTarget, query.cfgEdge(), callTarget);

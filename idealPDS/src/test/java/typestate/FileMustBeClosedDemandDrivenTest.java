@@ -15,7 +15,6 @@
 package typestate;
 
 import assertions.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.IDEALTestRunnerInterceptor;
@@ -24,13 +23,15 @@ import test.TestParameters;
 import typestate.helper.File;
 import typestate.impl.statemachines.FileMustBeClosedStateMachine;
 
-@Disabled("Adapt call graph algorithms")
 @ExtendWith(IDEALTestRunnerInterceptor.class)
 @TestConfig(stateMachine = FileMustBeClosedStateMachine.class)
 public class FileMustBeClosedDemandDrivenTest {
 
   @Test
-  @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 2)
+  @TestParameters(
+      expectedSeedCount = 1,
+      expectedAssertionCount = 2,
+      requiresOnTheFlyCallGraph = true)
   public void notCaughtByCHA() {
     I b = new B();
     callOnInterface(b);
@@ -44,7 +45,10 @@ public class FileMustBeClosedDemandDrivenTest {
   }
 
   @Test
-  @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 2)
+  @TestParameters(
+      expectedSeedCount = 1,
+      expectedAssertionCount = 2,
+      requiresOnTheFlyCallGraph = true)
   public void notCaughtByRTA() {
     I a = new A();
     I b = new B();
