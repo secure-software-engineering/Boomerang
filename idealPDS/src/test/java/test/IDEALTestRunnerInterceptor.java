@@ -79,6 +79,7 @@ public class IDEALTestRunnerInterceptor
         Arrays.stream(testConfig.includedClasses())
             .map(Class::getName)
             .collect(Collectors.toList());
+    includedClasses.addAll(Arrays.asList(testConfig.includedClassNames()));
     Collection<String> excludedClasses =
         Arrays.stream(testConfig.excludedClasses())
             .map(Class::getName)
