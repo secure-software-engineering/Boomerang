@@ -22,7 +22,6 @@ import boomerang.scope.opal.tac.OpalMethod
 import boomerang.scope.opal.tac.OpalMethodInvokeExpr
 import boomerang.scope.opal.tac.OpalPhantomMethod
 import boomerang.scope.opal.tac.OpalStatement
-import boomerang.scope.opal.transformation.TacBodyBuilder
 import org.opalj.br.ClassType
 import org.opalj.br.DefinedMethod
 import org.opalj.br.Method
@@ -55,11 +54,10 @@ class OpalCallGraph(
     })
 
   private def addEdgesFromMethod(method: DefinedMethod): Unit = {
-    val tacCode = TacBodyBuilder(project, method.definedMethod)
+    val srcMethod = OpalMethod.of(method.definedMethod, project)
 
-    tacCode.statements.foreach(stmt => {
-      val srcStatement =
-        new OpalStatement(stmt, OpalMethod.of(method.definedMethod, tacCode, project))
+    srcMethod.tac.statements.foreach(stmt => {
+      val srcStatement = new OpalStatement(stmt, srcMethod)
 
       if (srcStatement.containsInvokeExpr()) {
         // Due to inlining variables, the PC's of statements and invoke expressions may differ
