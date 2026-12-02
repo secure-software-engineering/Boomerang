@@ -24,15 +24,17 @@ import test.core.TestParameters;
 import test.core.selfrunning.AllocatedObject;
 
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
-// Since JDK 19, Thread keeps its Runnable in the nested Thread$FieldHolder
-@TestConfig(includedClasses = {"java.lang.Thread", "java.lang.Thread$FieldHolder"})
+// Since JDK 19, Thread keeps its Runnable in the nested Thread$FieldHolder. Runnable is needed
+// to resolve the call op.run() in Thread#runWith to the anonymous Runnable classes
+@TestConfig(
+    includedClasses = {"java.lang.Thread", "java.lang.Thread$FieldHolder", "java.lang.Runnable"})
 public class InnerClassWithThreadTest {
 
   private static ThreadingAlloc param;
 
   @Test
   @TestParameters(
-      skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
+      skipFramework = {TestingFramework.Framework.OPAL})
   public void runWithThreadStatic() {
     param = new ThreadingAlloc();
     Runnable r =
@@ -57,7 +59,7 @@ public class InnerClassWithThreadTest {
 
   @Test
   @TestParameters(
-      skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
+      skipFramework = {TestingFramework.Framework.OPAL})
   public void runWithThread() {
     final ThreadingAlloc u = new ThreadingAlloc();
     Runnable r =
@@ -80,7 +82,7 @@ public class InnerClassWithThreadTest {
 
   @Test
   @TestParameters(
-      skipFramework = {TestingFramework.Framework.SOOT_UP, TestingFramework.Framework.OPAL})
+      skipFramework = {TestingFramework.Framework.OPAL})
   public void threadQuery() {
     for (int i = 1; i < 3; i++) {
       Thread t = new MyThread();
