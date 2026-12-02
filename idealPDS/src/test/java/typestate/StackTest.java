@@ -17,7 +17,6 @@ package typestate;
 import assertions.Assertions;
 import java.util.ArrayList;
 import java.util.Stack;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.IDEALTestRunnerInterceptor;
@@ -118,7 +117,6 @@ public class StackTest {
     Assertions.mustBeInAcceptingState(c);
   }
 
-  @Disabled("The stack allocated in pushStack does not flow back to the caller via this.stack")
   @Test
   @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 2)
   public void testInNewObject() {
