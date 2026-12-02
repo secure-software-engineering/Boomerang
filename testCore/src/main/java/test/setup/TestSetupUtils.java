@@ -14,7 +14,10 @@
  */
 package test.setup;
 
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystem;
@@ -25,7 +28,17 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.apache.commons.io.file.SimplePathVisitor;
 
@@ -38,7 +51,10 @@ public class TestSetupUtils {
 
   /**
    * Copy the class files from the same package as the test class to a new directory {@link
-   * #APP_CLASSES}. Thereby, ignore all classes from the excluded list.
+   * #APP_CLASSES}. Thereby, ignore all classes from the excluded list and all classes that the
+   * test class does not reach through the class references in the class files. The other test
+   * classes of the package would add call graph edges to their methods, e.g. CHA resolves
+   * Iterator#next to the iterators of all test classes.
    *
    * @param classpath the path that contains the test class files
    * @param testClassName the current test class
@@ -58,10 +74,12 @@ public class TestSetupUtils {
       // Filter for excluded classes. Additionally, exclude all classes from different packages
       // because CHA would add edges to methods from those test classes
       String packageName = testClassName.substring(0, testClassName.lastIndexOf("."));
-      Stream<File> testClassFiles =
-          classPathFiles.filter(c -> !isExcludedFile(c, classpath, packageName, excludeList));
+      Map<String, File> candidates = new HashMap<>();
+      classPathFiles
+          .filter(c -> !isExcludedFile(c, classpath, packageName, excludeList))
+          .forEach(c -> candidates.put(className(c, classpath), c));
 
-      testClassFiles.forEach(
+      reachableClasses(testClassName, candidates).forEach(
           f -> {
             Path relativePath = path.relativize(f.toPath());
             Path targetPath = outputDir.resolve(relativePath.toString());
@@ -83,12 +101,103 @@ public class TestSetupUtils {
 
   private static boolean isExcludedFile(
       File file, String classpath, String packageName, Collection<String> excludeList) {
+    String formattedPath = className(file, classpath);
+    return !formattedPath.startsWith(packageName) || excludeList.contains(formattedPath);
+  }
+
+  /** The fully qualified name of the class in {@code file}, e.g. a.b.C$D */
+  private static String className(File file, String classpath) {
     // Remove the classpath and the .class ending
     String path = file.getPath().replace("/", ".").replace("\\", ".");
     String formattedClassPath = classpath.replace("/", ".").replace("\\", ".");
-    String formattedPath = path.replace(formattedClassPath, "").replace(".class", "").substring(1);
+    return path.replace(formattedClassPath, "").replace(".class", "").substring(1);
+  }
 
-    return !formattedPath.startsWith(packageName) || excludeList.contains(formattedPath);
+  /**
+   * The candidate class files that the test class and its nested classes reach through the class
+   * names in their constant pools. Names in strings count too, so classes loaded by reflection
+   * stay.
+   */
+  private static Collection<File> reachableClasses(
+      String testClassName, Map<String, File> candidates) {
+    Set<String> reached = new HashSet<>();
+    Deque<String> worklist = new ArrayDeque<>();
+    for (String name : candidates.keySet()) {
+      if (name.equals(testClassName) || name.startsWith(testClassName + "$")) {
+        worklist.add(name);
+      }
+    }
+    while (!worklist.isEmpty()) {
+      String name = worklist.poll();
+      if (!reached.add(name)) {
+        continue;
+      }
+      for (String referenced : referencedNames(candidates.get(name))) {
+        if (candidates.containsKey(referenced) && !reached.contains(referenced)) {
+          worklist.add(referenced);
+        }
+      }
+    }
+    List<File> files = new ArrayList<>();
+    reached.forEach(name -> files.add(candidates.get(name)));
+    return files;
+  }
+
+  private static final Pattern DESCRIPTOR_CLASS = Pattern.compile("L([^;<>]+)[;<]");
+
+  /** The class names in the UTF-8 entries of the constant pool, in the form a.b.C$D */
+  private static Set<String> referencedNames(File classFile) {
+    Set<String> names = new HashSet<>();
+    try (DataInputStream in =
+        new DataInputStream(new BufferedInputStream(new FileInputStream(classFile)))) {
+      in.readInt(); // magic
+      in.readUnsignedShort(); // minor version
+      in.readUnsignedShort(); // major version
+      int count = in.readUnsignedShort();
+      for (int i = 1; i < count; i++) {
+        int tag = in.readUnsignedByte();
+        switch (tag) {
+          case 1: // Utf8: class names, descriptors, signatures and strings
+            String utf8 = in.readUTF();
+            names.add(utf8.replace('/', '.'));
+            Matcher matcher = DESCRIPTOR_CLASS.matcher(utf8);
+            while (matcher.find()) {
+              names.add(matcher.group(1).replace('/', '.'));
+            }
+            break;
+          case 7: // Class
+          case 8: // String
+          case 16: // MethodType
+          case 19: // Module
+          case 20: // Package
+            in.skipBytes(2);
+            break;
+          case 15: // MethodHandle
+            in.skipBytes(3);
+            break;
+          case 3: // Integer
+          case 4: // Float
+          case 9: // Fieldref
+          case 10: // Methodref
+          case 11: // InterfaceMethodref
+          case 12: // NameAndType
+          case 17: // Dynamic
+          case 18: // InvokeDynamic
+            in.skipBytes(4);
+            break;
+          case 5: // Long
+          case 6: // Double
+            in.skipBytes(8);
+            i++; // takes two entries
+            break;
+          default:
+            throw new IOException("Unknown constant pool tag " + tag + " in " + classFile);
+        }
+      }
+    } catch (IOException e) {
+      throw new RuntimeException("Could not read class file " + classFile + ": " + e.getMessage());
+    }
+    return names;
   }
 
   /**
