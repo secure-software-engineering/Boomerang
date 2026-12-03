@@ -17,7 +17,6 @@ package boomerang.scope.soot;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +41,6 @@ import soot.jimple.IdentityStmt;
 import soot.jimple.IfStmt;
 import soot.jimple.InstanceFieldRef;
 import soot.jimple.NullConstant;
-import soot.jimple.ParameterRef;
 import soot.jimple.ReturnStmt;
 import soot.jimple.StaticFieldRef;
 import soot.jimple.Stmt;
@@ -76,78 +74,8 @@ public class BoomerangPretransformer extends BodyTransformer {
 
   @Override
   protected void internalTransform(Body b, String phaseName, Map<String, String> options) {
-    separateReassignedParameters(b);
     addNopStmtToMethods(b);
     if (TRANSFORM_CONSTANTS) transformConstantAtFieldWrites(b);
-  }
-
-  /**
-   * Gives each reassigned parameter {@code p} an identity local {@code p$param} that is never
-   * redefined, plus a copy {@code p = p$param}, so that values the callee assigns to {@code p} are
-   * not mapped back to the caller's argument.
-   */
-  private void separateReassignedParameters(Body body) {
-    UnitPatchingChain units = body.getUnits();
-
-    // Jimple places all identity statements at the start of the body
-    List<IdentityStmt> identityStmts = new ArrayList<>();
-    for (Unit u : units) {
-      if (!(u instanceof IdentityStmt)) {
-        break;
-      }
-      identityStmts.add((IdentityStmt) u);
-    }
-    if (identityStmts.isEmpty()) {
-      return;
-    }
-
-    // Locals that are defined anywhere besides the identity statements, collected in one pass
-    Set<Unit> openingStmts = new HashSet<>(identityStmts);
-    Set<Value> redefined = new HashSet<>();
-    for (Unit u : units) {
-      if (!openingStmts.contains(u)) {
-        for (ValueBox def : u.getDefBoxes()) {
-          redefined.add(def.getValue());
-        }
-      }
-    }
-
-    Set<String> localNames = new HashSet<>();
-    for (Local local : body.getLocals()) {
-      localNames.add(local.getName());
-    }
-    List<AssignStmt> copies = new ArrayList<>();
-
-    for (IdentityStmt identityStmt : identityStmts) {
-      if (!(identityStmt.getRightOp() instanceof ParameterRef)) {
-        continue;
-      }
-      Local parameter = (Local) identityStmt.getLeftOp();
-      if (!redefined.contains(parameter)) {
-        continue;
-      }
-
-      String name = parameter.getName() + "$param";
-      while (localNames.contains(name)) {
-        name = name + "_";
-      }
-      localNames.add(name);
-      Local original = new JimpleLocal(name, parameter.getType());
-      body.getLocals().add(original);
-
-      identityStmt.setLeftOp(original);
-      AssignStmt copy = new JAssignStmt(parameter, original);
-      copy.addAllTagsOf(identityStmt);
-      copies.add(copy);
-    }
-
-    // Insert after the last identity statement, which nothing branches to, so a loop at the start
-    // of the method cannot re-execute the copies.
-    Unit insertionPoint = identityStmts.get(identityStmts.size() - 1);
-    for (AssignStmt copy : copies) {
-      units.insertAfter(copy, insertionPoint);
-      insertionPoint = copy;
-    }
   }
 
   private void transformConstantAtFieldWrites(Body body) {
