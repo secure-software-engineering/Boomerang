@@ -83,15 +83,14 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
   private void separateReassignedParameters(Body.BodyBuilder body) {
     MutableControlFlowGraph stmtGraph = body.getControlFlowGraph();
 
-    // The identity statements open the method, possibly behind nops (the dex frontend emits one).
+    // The identity statements open the starting block. This runs before addNopStatementsToMethod
+    // inserts the initial nop, so they come first.
     List<JIdentityStmt> identityStmts = new ArrayList<>();
-    Stmt current = stmtGraph.getStartingStmt();
-    while (current instanceof JIdentityStmt || current instanceof JNopStmt) {
-      if (current instanceof JIdentityStmt) {
-        identityStmts.add((JIdentityStmt) current);
+    for (Stmt stmt : stmtGraph.getStartingStmtBlock().getStmts()) {
+      if (!(stmt instanceof JIdentityStmt)) {
+        break;
       }
-      List<Stmt> successors = stmtGraph.successors(current);
-      current = successors.size() == 1 ? successors.get(0) : null;
+      identityStmts.add((JIdentityStmt) stmt);
     }
     if (identityStmts.isEmpty()) {
       return;
