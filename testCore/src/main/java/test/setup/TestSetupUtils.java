@@ -51,7 +51,7 @@ public class TestSetupUtils {
 
   /**
    * Copy the class files from the same package as the test class to a new directory {@link
-   * #APP_CLASSES}. Thereby, ignore all classes from the excluded list and all classes that the
+   * #APP_CLASSES}, replacing its previous content. Thereby, ignore all classes from the excluded list and all classes that the
    * test class does not reach through the class references in the class files. The other test
    * classes of the package would add call graph edges to their methods, e.g. CHA resolves
    * Iterator#next to the iterators of all test classes.
@@ -67,6 +67,8 @@ public class TestSetupUtils {
 
     try (Stream<Path> stream = Files.walk(path)) {
       Path outputDir = Paths.get(APP_CLASSES);
+      // A run that ended before cleaning up leaves its class files, e.g. excluded classes, behind
+      deleteDirectory(APP_CLASSES);
       Files.createDirectories(outputDir);
 
       Stream<File> classPathFiles = stream.filter(Files::isRegularFile).map(Path::toFile);
@@ -202,7 +204,7 @@ public class TestSetupUtils {
 
   /**
    * Load the JDK classes from the include list and store them in the directory {@link
-   * #JDK_CLASSES}.
+   * #JDK_CLASSES}, replacing its previous content.
    *
    * @param includeList the classes to load from the JDK
    * @return the path to directory that contains the loaded class files
@@ -211,6 +213,7 @@ public class TestSetupUtils {
     try (FileSystem fs =
         FileSystems.newFileSystem(URI.create("jrt:/"), java.util.Collections.emptyMap())) {
       Path outputDir = Paths.get(JDK_CLASSES);
+      deleteDirectory(JDK_CLASSES);
       Files.createDirectories(outputDir);
 
       for (String className : includeList) {
