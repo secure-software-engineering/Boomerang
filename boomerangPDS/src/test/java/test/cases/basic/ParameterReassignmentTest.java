@@ -1,5 +1,5 @@
 /**
- * *****************************************************************************
+ * ***************************************************************************** 
  * Copyright (c) 2018 Fraunhofer IEM, Paderborn, Germany
  * <p>
  * This program and the accompanying materials are made available under the
@@ -21,9 +21,9 @@ import test.core.QueryMethods;
 import test.core.selfrunning.NoAllocatedObject;
 
 /**
- * A callee that assigns a new value to one of its parameters does not change the caller's
- * argument: Java passes references by value. The reassignments sit on a branch, so that both the
- * passed value and the new one reach a common use and the local splitter cannot separate them.
+ * A callee that assigns a new value to one of its parameters does not change the caller's argument:
+ * Java passes references by value. The reassignments sit on a branch, so that both the passed value
+ * and the new one reach a common use and the local splitter cannot separate them.
  */
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class ParameterReassignmentTest {
