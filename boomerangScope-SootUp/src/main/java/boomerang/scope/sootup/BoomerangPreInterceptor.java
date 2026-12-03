@@ -18,6 +18,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import sootup.core.graph.MutableControlFlowGraph;
+import sootup.core.interceptor.BodyInterceptor;
 import sootup.core.jimple.Jimple;
 import sootup.core.jimple.basic.*;
 import sootup.core.jimple.common.Immediate;
@@ -33,13 +34,13 @@ import sootup.core.jimple.common.expr.JDynamicInvokeExpr;
 import sootup.core.jimple.common.expr.JStaticInvokeExpr;
 import sootup.core.jimple.common.ref.JArrayRef;
 import sootup.core.jimple.common.ref.JInstanceFieldRef;
+import sootup.core.jimple.common.ref.JParameterRef;
 import sootup.core.jimple.common.ref.JStaticFieldRef;
 import sootup.core.jimple.common.stmt.*;
 import sootup.core.model.Body;
 import sootup.core.model.SootClass;
 import sootup.core.model.SootField;
 import sootup.core.signatures.FieldSignature;
-import sootup.core.interceptor.BodyInterceptor;
 import sootup.core.types.ClassType;
 import sootup.core.types.ReferenceType;
 import sootup.core.views.View;
@@ -62,6 +63,7 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
   @Override
   public void interceptBody(Body.@NonNull BodyBuilder bodyBuilder, @NonNull View view) {
+    separateReassignedParameters(bodyBuilder);
     addNopStatementsToMethod(bodyBuilder);
 
     if (bodyBuilder.getMethodSignature().getName().equals(CONSTRUCTOR)) {
@@ -70,6 +72,72 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
     if (transformConstantsSettings) {
       transformConstantsAtFieldWrites(bodyBuilder);
+    }
+  }
+
+  /**
+   * Gives each reassigned parameter {@code p} an identity local {@code p$param} that is never
+   * redefined, plus a copy {@code p = p$param}, so that values the callee assigns to {@code p} are
+   * not mapped back to the caller's argument.
+   */
+  private void separateReassignedParameters(Body.BodyBuilder body) {
+    MutableControlFlowGraph stmtGraph = body.getControlFlowGraph();
+
+    // The identity statements open the method, possibly behind nops (the dex frontend emits one).
+    List<JIdentityStmt> identityStmts = new ArrayList<>();
+    Stmt current = stmtGraph.getStartingStmt();
+    while (current instanceof JIdentityStmt || current instanceof JNopStmt) {
+      if (current instanceof JIdentityStmt) {
+        identityStmts.add((JIdentityStmt) current);
+      }
+      List<Stmt> successors = stmtGraph.successors(current);
+      current = successors.size() == 1 ? successors.get(0) : null;
+    }
+    if (identityStmts.isEmpty()) {
+      return;
+    }
+    Stmt lastIdentityStmt = identityStmts.get(identityStmts.size() - 1);
+
+    Set<String> localNames =
+        body.getLocals().stream().map(Local::getName).collect(Collectors.toSet());
+    List<JAssignStmt> copies = new ArrayList<>();
+
+    for (JIdentityStmt identityStmt : identityStmts) {
+      if (!(identityStmt.getRightOp() instanceof JParameterRef)) {
+        continue;
+      }
+      Local parameter = identityStmt.getLeftOp();
+      boolean reassigned =
+          body.getStmts().stream()
+              .anyMatch(stmt ->
+                  stmt != identityStmt
+                      && stmt.getDef().filter(def -> def.equals(parameter)).isPresent());
+      if (!reassigned) {
+        continue;
+      }
+
+      String name = parameter.getName() + "$param";
+      while (localNames.contains(name)) {
+        name = name + "_";
+      }
+      localNames.add(name);
+      Local original = Jimple.newLocal(name, parameter.getType());
+      body.addLocal(original);
+
+      JIdentityStmt renamed = identityStmt.withLocal(original);
+      stmtGraph.replaceNode(identityStmt, renamed);
+      if (identityStmt == lastIdentityStmt) {
+        lastIdentityStmt = renamed;
+      }
+      copies.add(Jimple.newAssignStmt(parameter, original, identityStmt.getPositionInfo()));
+    }
+
+    // Insert after the last identity statement, which nothing branches to, so a loop at the start
+    // of the method cannot re-execute the copies.
+    Stmt insertionPoint = lastIdentityStmt;
+    for (JAssignStmt copy : copies) {
+      stmtGraph.insertAfter(insertionPoint, copy);
+      insertionPoint = copy;
     }
   }
 
@@ -228,36 +296,34 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
     // Consider arguments of invoke expressions
     // Check for constant return values
     body.getStmts()
-        .forEach(
-            stmt -> {
-              if (stmt instanceof JAssignStmt) {
-                JAssignStmt assignStmt = (JAssignStmt) stmt;
+        .forEach(stmt -> {
+          if (stmt instanceof JAssignStmt) {
+            JAssignStmt assignStmt = (JAssignStmt) stmt;
 
-                if (isFieldRef(assignStmt.getLeftOp())
-                    && assignStmt.getRightOp() instanceof Constant) {
-                  result.add(stmt);
-                }
-              }
-              if (stmt.isInvokableStmt()) {
-                InvokableStmt invokableStmt = stmt.asInvokableStmt();
-                if (invokableStmt.getInvokeExpr().isPresent()) {
-                  Optional<AbstractInvokeExpr> invokeExpr = invokableStmt.getInvokeExpr();
-                  if (invokeExpr.isPresent()) {
-                    for (Value arg : invokeExpr.get().getArgs()) {
-                      if (arg instanceof Constant) {
-                        result.add(stmt);
-                      }
-                    }
+            if (isFieldRef(assignStmt.getLeftOp()) && assignStmt.getRightOp() instanceof Constant) {
+              result.add(stmt);
+            }
+          }
+          if (stmt.isInvokableStmt()) {
+            InvokableStmt invokableStmt = stmt.asInvokableStmt();
+            if (invokableStmt.getInvokeExpr().isPresent()) {
+              Optional<AbstractInvokeExpr> invokeExpr = invokableStmt.getInvokeExpr();
+              if (invokeExpr.isPresent()) {
+                for (Value arg : invokeExpr.get().getArgs()) {
+                  if (arg instanceof Constant) {
+                    result.add(stmt);
                   }
                 }
               }
-              if (stmt instanceof JReturnStmt) {
-                JReturnStmt returnStmt = (JReturnStmt) stmt;
-                if (returnStmt.getOp() instanceof Constant) {
-                  result.add(stmt);
-                }
-              }
-            });
+            }
+          }
+          if (stmt instanceof JReturnStmt) {
+            JReturnStmt returnStmt = (JReturnStmt) stmt;
+            if (returnStmt.getOp() instanceof Constant) {
+              result.add(stmt);
+            }
+          }
+        });
 
     return result;
   }
@@ -309,7 +375,9 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
         Optional<Stmt> firstNonIdentityStmt = findFirstNonIdentityStmt(bodyBuilder);
         if (firstNonIdentityStmt.isPresent()) {
-          bodyBuilder.getControlFlowGraph().insertBefore(firstNonIdentityStmt.get(), nullifiedFieldStmt);
+          bodyBuilder
+              .getControlFlowGraph()
+              .insertBefore(firstNonIdentityStmt.get(), nullifiedFieldStmt);
         } else {
           bodyBuilder.getControlFlowGraph().addNode(nullifiedFieldStmt);
         }
