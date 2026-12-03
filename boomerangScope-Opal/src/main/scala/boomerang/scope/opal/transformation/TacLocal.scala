@@ -127,6 +127,30 @@ class ParameterLocal(
   }
 }
 
+/**
+ * Holds the value a parameter was passed with, when the method reassigns the parameter's register.
+ * It is never redefined, so that only what flows through it is mapped back to the call site.
+ */
+class ParameterValueLocal(
+    identifier: Int,
+    computationalType: ComputationalType,
+    registerName: String
+) extends TacLocal {
+
+  override def id: Int = identifier
+
+  override def cTpe: ComputationalType = computationalType
+
+  override def name: String = s"$registerName$$param"
+
+  override def hashCode: Int = Objects.hash(this.getClass.hashCode(), id)
+
+  override def equals(other: Any): Boolean = other match {
+    case that: ParameterValueLocal => this.id == that.id
+    case _ => false
+  }
+}
+
 class NullifiedLocal(identifier: Int, computationalType: ComputationalType) extends TacLocal {
 
   override def id: Int = identifier
