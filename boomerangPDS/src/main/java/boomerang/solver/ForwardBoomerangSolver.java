@@ -367,7 +367,7 @@ public abstract class ForwardBoomerangSolver<W extends Weight> extends AbstractB
         }
       }
       for (int i = 0; i < callSite.getInvokeExpr().getArgs().size(); i++) {
-        if (returnedFact.isParameterLocal(i)) {
+        if (returnedFact.mapsToArgumentAtExit(i)) {
           out.add(new Node<>(returnSiteStatement, callSite.getInvokeExpr().getArg(i)));
         }
       }

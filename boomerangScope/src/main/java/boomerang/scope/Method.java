@@ -15,6 +15,7 @@
 package boomerang.scope;
 
 import de.fraunhofer.iem.Location;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.List;
 public abstract class Method implements Location {
 
   private Collection<Val> returnLocals;
+  private BitSet reassignedParameters;
 
   protected Method() {}
 
@@ -75,6 +77,28 @@ public abstract class Method implements Location {
       }
     }
     return returnLocals;
+  }
+
+  /**
+   * Whether a statement of this method assigns to the local of parameter {@code i}. The local then
+   * stops holding the value the caller passed, so at the method's exit it does not stand for the
+   * argument; {@link ParameterEntryVal} does.
+   */
+  public boolean isParameterReassigned(int i) {
+    if (reassignedParameters == null) {
+      BitSet reassigned = new BitSet();
+      List<Val> parameters = getParameterLocals();
+      for (Statement s : getStatements()) {
+        if (s.isAssignStmt()) {
+          int index = parameters.indexOf(s.getLeftOp());
+          if (index >= 0) {
+            reassigned.set(index);
+          }
+        }
+      }
+      reassignedParameters = reassigned;
+    }
+    return reassignedParameters.get(i);
   }
 
   @Override

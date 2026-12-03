@@ -210,7 +210,7 @@ public class IDEALSeedSolver<W extends Weight> {
                                   for (int i = 0;
                                       i < callSite.getInvokeExpr().getArgs().size();
                                       i++) {
-                                    if (returnedFact.isParameterLocal(i)) {
+                                    if (returnedFact.mapsToArgumentAtExit(i)) {
                                       solver
                                           .getCallAutomaton()
                                           .registerListener(

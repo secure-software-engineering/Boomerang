@@ -29,6 +29,7 @@ import boomerang.scope.Field;
 import boomerang.scope.FrameworkScope;
 import boomerang.scope.InvokeExpr;
 import boomerang.scope.Method;
+import boomerang.scope.ParameterEntryVal;
 import boomerang.scope.Statement;
 import boomerang.scope.Type;
 import boomerang.scope.Val;
@@ -87,6 +88,10 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
   private boolean notUsedInMethod(Method m, Statement curr, Val value) {
     if (value.isStatic()) {
       return false;
+    }
+    // A parameter's entry value is no local, but is tracked through its method
+    if (value instanceof ParameterEntryVal) {
+      return !value.m().equals(m);
     }
     return m.getLocals().stream().noneMatch(local -> local.equals(value));
   }
@@ -281,7 +286,7 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
         }
       }
       for (int i = 0; i < callSite.getInvokeExpr().getArgs().size(); i++) {
-        if (exitingFact.isParameterLocal(i)) {
+        if (exitingFact.mapsToArgumentAtStart(i)) {
           out.add(new Node<>(callSiteEdge, callSite.getInvokeExpr().getArg(i)));
         }
       }
