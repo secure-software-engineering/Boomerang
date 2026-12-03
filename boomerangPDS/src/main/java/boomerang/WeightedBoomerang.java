@@ -26,6 +26,7 @@ import boomerang.controlflowgraph.SuccessorListener;
 import boomerang.debugger.Debugger;
 import boomerang.options.BoomerangOptions;
 import boomerang.poi.AbstractPOI;
+import boomerang.poi.CommonCallingContext;
 import boomerang.poi.CopyAccessPathChain;
 import boomerang.poi.ExecuteImportFieldStmtPOI;
 import boomerang.poi.PointOfIndirection;
@@ -1438,14 +1439,24 @@ public abstract class WeightedBoomerang<W extends Weight> {
       } else if (flowAllocation instanceof ForwardQuery) {
         ForwardBoomerangSolver<W> baseSolver = queryToSolvers.get(baseAllocation);
         ForwardBoomerangSolver<W> flowSolver = queryToSolvers.get(flowAllocation);
-        ExecuteImportFieldStmtPOI<W> exec =
-            new ExecuteImportFieldStmtPOI<>(baseSolver, flowSolver, FieldWritePOI.this) {
-              public void activate(INode<Node<Edge, Val>> start) {
-                activateAllPois(new SolverPair(flowSolver, baseSolver), start);
-              }
-            };
-        registerActivationListener(new SolverPair(flowSolver, baseSolver), exec);
-        exec.solve();
+        // The base and the stored value only meet at the store in a common calling context
+        new CommonCallingContext<>(
+                baseSolver,
+                getBaseVar(),
+                flowSolver,
+                getStoredVar(),
+                getCfgEdge(),
+                () -> {
+                  ExecuteImportFieldStmtPOI<W> exec =
+                      new ExecuteImportFieldStmtPOI<>(baseSolver, flowSolver, FieldWritePOI.this) {
+                        public void activate(INode<Node<Edge, Val>> start) {
+                          activateAllPois(new SolverPair(flowSolver, baseSolver), start);
+                        }
+                      };
+                  registerActivationListener(new SolverPair(flowSolver, baseSolver), exec);
+                  exec.solve();
+                })
+            .start();
       }
     }
   }

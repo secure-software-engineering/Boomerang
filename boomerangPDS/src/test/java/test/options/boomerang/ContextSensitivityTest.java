@@ -14,7 +14,6 @@
  */
 package test.options.boomerang;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.options.OptionAssertions;
@@ -24,9 +23,6 @@ import test.options.TestOptions;
 @ExtendWith(OptionsTestInterceptor.class)
 public class ContextSensitivityTest {
 
-  @Disabled(
-      "Imprecise: the aliases of 'c' at the field store in setField are computed without the"
-          + " calling context, so the value stored via c2 is imported into c1, too")
   @Test
   @TestOptions(expectedAllocSites = {"first"})
   public void positiveContextSensitivityTest() {
