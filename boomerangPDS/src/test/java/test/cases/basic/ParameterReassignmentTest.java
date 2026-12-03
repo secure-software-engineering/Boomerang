@@ -129,6 +129,32 @@ public class ParameterReassignmentTest {
   }
 
   @Test
+  public void storeBeforeUnconditionalReassignment() {
+    // After the reassignment no variable holds the passed object, but the store reached it
+    Holder argument = new Holder();
+    storeThenReassignUnconditionally(argument);
+    QueryMethods.queryFor(argument.field);
+  }
+
+  private static void storeThenReassignUnconditionally(Holder parameter) {
+    parameter.field = new BasicAlloc();
+    parameter = new Holder();
+    consume(parameter);
+  }
+
+  @Test
+  public void storeBeforeUnusedReassignment() {
+    Holder argument = new Holder();
+    storeThenReassignUnused(argument);
+    QueryMethods.queryFor(argument.field);
+  }
+
+  private static void storeThenReassignUnused(Holder parameter) {
+    parameter.field = new BasicAlloc();
+    parameter = new Holder();
+  }
+
+  @Test
   public void storeAfterReassignmentOnBranch() {
     // If the branch is not taken, the store writes into the caller's object
     Holder argument = new Holder();
