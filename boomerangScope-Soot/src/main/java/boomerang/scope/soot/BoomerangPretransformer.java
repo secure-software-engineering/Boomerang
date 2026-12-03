@@ -101,6 +101,17 @@ public class BoomerangPretransformer extends BodyTransformer {
       return;
     }
 
+    // Locals that are defined anywhere besides the identity statements, collected in one pass
+    Set<Unit> openingStmts = new HashSet<>(identityStmts);
+    Set<Value> redefined = new HashSet<>();
+    for (Unit u : units) {
+      if (!openingStmts.contains(u)) {
+        for (ValueBox def : u.getDefBoxes()) {
+          redefined.add(def.getValue());
+        }
+      }
+    }
+
     Set<String> localNames = new HashSet<>();
     for (Local local : body.getLocals()) {
       localNames.add(local.getName());
@@ -112,7 +123,7 @@ public class BoomerangPretransformer extends BodyTransformer {
         continue;
       }
       Local parameter = (Local) identityStmt.getLeftOp();
-      if (!isRedefined(units, parameter, identityStmt)) {
+      if (!redefined.contains(parameter)) {
         continue;
       }
 
@@ -137,20 +148,6 @@ public class BoomerangPretransformer extends BodyTransformer {
       units.insertAfter(copy, insertionPoint);
       insertionPoint = copy;
     }
-  }
-
-  private static boolean isRedefined(UnitPatchingChain units, Local local, Unit definition) {
-    for (Unit u : units) {
-      if (u == definition) {
-        continue;
-      }
-      for (ValueBox def : u.getDefBoxes()) {
-        if (def.getValue() == local) {
-          return true;
-        }
-      }
-    }
-    return false;
   }
 
   private void transformConstantAtFieldWrites(Body body) {

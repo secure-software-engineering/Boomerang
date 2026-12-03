@@ -38,10 +38,11 @@ object SeparateReassignedParametersTransformer {
       return stmtGraph
     }
 
-    def isRedefined(local: TacLocal, definition: Stmt[TacLocal]): Boolean =
-      stmtGraph.statements.exists(stmt =>
-        stmt != definition && stmt.isAssignment && stmt.asAssignment.targetVar == local
-      )
+    // Locals that are assigned anywhere besides the parameter definitions, collected in one pass
+    val redefined: Set[TacLocal] = stmtGraph.statements
+      .filter(stmt => stmt.pc != -1 && stmt.isAssignment)
+      .map(stmt => stmt.asAssignment.targetVar)
+      .toSet
 
     var result = stmtGraph
     var insertionPoint: Stmt[TacLocal] = parameterDefinitions.last
@@ -49,7 +50,7 @@ object SeparateReassignedParametersTransformer {
 
     parameterDefinitions.foreach(definition => {
       val parameter = definition.targetVar
-      if (!parameter.isThisLocal && isRedefined(parameter, definition)) {
+      if (!parameter.isThisLocal && redefined.contains(parameter)) {
         val original =
           new ParameterValueLocal(parameter.id, parameter.cTpe, parameter.name)
         val renamed = Assignment[TacLocal](definition.pc, original, definition.expr)

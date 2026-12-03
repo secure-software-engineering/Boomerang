@@ -97,6 +97,15 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
     }
     Stmt lastIdentityStmt = identityStmts.get(identityStmts.size() - 1);
 
+    // Locals that are defined anywhere besides the identity statements, collected in one pass
+    Set<Stmt> openingStmts = new HashSet<>(identityStmts);
+    Set<LValue> redefined = new HashSet<>();
+    for (Stmt stmt : body.getStmts()) {
+      if (!openingStmts.contains(stmt)) {
+        stmt.getDef().ifPresent(redefined::add);
+      }
+    }
+
     Set<String> localNames =
         body.getLocals().stream().map(Local::getName).collect(Collectors.toSet());
     List<JAssignStmt> copies = new ArrayList<>();
@@ -106,12 +115,7 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
         continue;
       }
       Local parameter = identityStmt.getLeftOp();
-      boolean reassigned =
-          body.getStmts().stream()
-              .anyMatch(stmt ->
-                  stmt != identityStmt
-                      && stmt.getDef().filter(def -> def.equals(parameter)).isPresent());
-      if (!reassigned) {
+      if (!redefined.contains(parameter)) {
         continue;
       }
 
