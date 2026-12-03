@@ -17,54 +17,48 @@ package test.cases.sets;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
 import test.core.TestConfig;
+import test.core.selfrunning.AllocatedObject;
 
-@Disabled(
-    "Invalid program: TreeSet#add casts its elements to Comparable, which SetAlloc and Object"
-        + " are not. The included classes also lack TreeSet and TreeMap")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 @TestConfig(
     includedClasses = {
-      "java.util.TreeMap$EntrySpliterator",
-      "java.util.TreeMap$ValueSpliterator",
-      "java.util.TreeMap$DescendingKeySpliterator",
-      "java.util.TreeMap$KeySpliterator",
-      "java.util.TreeMap$TreeMapSpliterator",
+      "java.util.Set",
+      "java.util.SortedSet",
+      "java.util.NavigableSet",
+      "java.util.Collection",
+      "java.util.Iterator",
+      "java.util.AbstractCollection",
+      "java.util.AbstractSet",
+      "java.util.TreeSet",
+      "java.util.SequencedMap",
+      "java.util.SequencedSet",
+      "java.util.SequencedCollection",
+      "java.util.Map",
+      "java.util.SortedMap",
+      "java.util.NavigableMap",
+      "java.util.AbstractMap",
+      "java.util.TreeMap",
       "java.util.TreeMap$Entry",
-      "java.util.TreeMap$SubMap",
-      "java.util.TreeMap$DescendingSubMap",
-      "java.util.TreeMap$AscendingSubMap",
-      "java.util.TreeMap$NavigableSubMap",
-      "java.util.TreeMap$DescendingKeyIterator",
-      "java.util.TreeMap$KeyIterator",
-      "java.util.TreeMap$ValueIterator",
-      "java.util.TreeMap$EntryIterator",
-      "java.util.TreeMap$PrivateEntryIterator",
       "java.util.TreeMap$KeySet",
-      "java.util.TreeMap$EntrySet",
-      "java.util.TreeMap$Values",
-      "java.util.TreeMap$DescendingSubMap$DescendingEntrySetView",
-      "java.util.TreeMap$AscendingSubMap$AscendingEntrySetView",
-      "java.util.TreeMap$NavigableSubMap$DescendingSubMapKeyIterator",
-      "java.util.TreeMap$NavigableSubMap$SubMapKeyIterator",
-      "java.util.TreeMap$NavigableSubMap$DescendingSubMapEntryIterator",
-      "java.util.TreeMap$NavigableSubMap$SubMapEntryIterator",
-      "java.util.TreeMap$NavigableSubMap$SubMapIterator",
-      "java.util.TreeMap$NavigableSubMap$EntrySetView"
+      "java.util.TreeMap$KeyIterator",
+      "java.util.TreeMap$PrivateEntryIterator",
+      "java.util.HashSet",
+      "java.util.HashMap",
+      "java.util.HashMap$Node"
     })
 public class TreeSetsLongTest {
 
   @Test
   public void addAndRetrieve() {
     Set<Object> set = new TreeSet<>();
-    SetAlloc alias = new SetAlloc();
+    Alloc alias = new Alloc();
     set.add(alias);
-    alias = new SetAlloc();
+    alias = new Alloc();
     set.add(alias);
 
     Object alias2 = null;
@@ -72,11 +66,11 @@ public class TreeSetsLongTest {
     Object ir = alias2;
     Object query2 = ir;
     Set<Object> set2 = new TreeSet<>();
-    Object alias1 = new Object();
+    Object alias1 = new Element();
     set2.add(alias1);
-    alias1 = new Object();
+    alias1 = new Element();
     set2.add(alias1);
-    alias1 = new Object();
+    alias1 = new Element();
     QueryMethods.queryFor(query2);
     otherMap();
     otherMap2();
@@ -118,15 +112,15 @@ public class TreeSetsLongTest {
 
   private void otherMap2() {
     Set<Object> set = new TreeSet<>();
-    Object alias = new Object();
+    Object alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
 
     Object alias2 = null;
@@ -135,18 +129,28 @@ public class TreeSetsLongTest {
 
   private void otherMap() {
     Set<Object> set = new TreeSet<>();
-    Object alias = new Object();
+    Object alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
-    alias = new Object();
+    alias = new Element();
     set.add(alias);
 
     Object alias2 = null;
     for (Object o : set) alias2 = o;
   }
+
+  /** {@link TreeSet} casts its elements to {@link Comparable}; order them by identity. */
+  private static class Element implements Comparable<Element> {
+    @Override
+    public int compareTo(Element other) {
+      return Integer.compare(System.identityHashCode(this), System.identityHashCode(other));
+    }
+  }
+
+  private static class Alloc extends Element implements AllocatedObject {}
 }
