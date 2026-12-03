@@ -15,7 +15,6 @@
 package test.cases.sets;
 
 import java.util.HashSet;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
@@ -42,9 +41,6 @@ import test.core.selfrunning.AllocatedObject;
     })
 public class HashSetsLongTest {
 
-  @Disabled(
-      "Times out after more than five minutes, even with a single element: the element is a key"
-          + " of the HashMap behind the set")
   @Test
   public void addAndRetrieve() {
     HashSet<Object> set = new HashSet<>();
