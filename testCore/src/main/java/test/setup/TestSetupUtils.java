@@ -204,7 +204,8 @@ public class TestSetupUtils {
 
   /**
    * Load the JDK classes from the include list and store them in the directory {@link
-   * #JDK_CLASSES}, replacing its previous content.
+   * #JDK_CLASSES}, replacing its previous content. Classes that the running JDK does not
+   * contain are skipped.
    *
    * @param includeList the classes to load from the JDK
    * @return the path to directory that contains the loaded class files
@@ -220,6 +221,10 @@ public class TestSetupUtils {
         Path rootPath = fs.getPath("/modules/java.base/");
         String pathInJrt = rootPath + "/" + className.replace('.', '/') + ".class";
         Path jrtPath = fs.getPath(pathInJrt);
+        if (!Files.exists(jrtPath)) {
+          // Not part of the running JDK, e.g. java.util.SequencedMap before JDK 21
+          continue;
+        }
 
         Path relativePath = rootPath.relativize(jrtPath);
         Path targetPath = outputDir.resolve(relativePath.toString());
