@@ -41,7 +41,7 @@ public class QueryForCallSiteDetector extends AnalysisScope {
   }
 
   private void getAllExpectedAccessPath(Edge u) {
-    Val arg = u.getStart().getInvokeExpr().getArg(1);
+    Val arg = u.getTarget().getInvokeExpr().getArg(1);
     if (arg.isStringConstant()) {
       String value = arg.getStringValue();
       expectedAccessPaths.addAll(AccessPathParser.parseAllFromString(value, u.getMethod()));

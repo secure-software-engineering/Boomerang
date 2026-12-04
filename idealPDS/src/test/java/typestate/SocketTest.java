@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedList;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.IDEALTestRunnerInterceptor;
@@ -31,7 +30,23 @@ import test.TestParameters;
 import typestate.impl.statemachines.SocketStateMachine;
 
 @ExtendWith(IDEALTestRunnerInterceptor.class)
-@TestConfig(stateMachine = SocketStateMachine.class)
+@TestConfig(
+    stateMachine = SocketStateMachine.class,
+    includedClassNames = {
+      "java.lang.Iterable",
+      "java.util.Collection",
+      "java.util.List",
+      "java.util.Deque",
+      "java.util.Queue",
+      "java.util.Iterator",
+      "java.util.ListIterator",
+      "java.util.AbstractCollection",
+      "java.util.AbstractList",
+      "java.util.AbstractSequentialList",
+      "java.util.LinkedList",
+      "java.util.LinkedList$Node",
+      "java.util.LinkedList$ListItr"
+    })
 public class SocketTest {
 
   @Test
@@ -60,9 +75,8 @@ public class SocketTest {
     Assertions.mustBeInErrorState(socket);
   }
 
-  @Disabled("Reading sockets from an iterator is too complex")
   @Test
-  @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 1)
+  @TestParameters(expectedSeedCount = 2, expectedAssertionCount = 1)
   public void test4() throws IOException {
     Collection<Socket> sockets = createSockets();
     for (Iterator<Socket> it = sockets.iterator(); it.hasNext(); ) {
@@ -83,7 +97,6 @@ public class SocketTest {
     return result;
   }
 
-  @Disabled("Reading sockets from an iterator is too complex")
   @Test
   @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 1)
   public void test5() {

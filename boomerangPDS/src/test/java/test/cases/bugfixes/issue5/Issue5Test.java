@@ -53,29 +53,38 @@ public class Issue5Test {
         new TestingFramework(Collections.emptyList(), List.of(Foo.class.getName()));
 
     MethodWrapper methodWrapper = new MethodWrapper(target, "foos", "java.util.List");
-    FrameworkScope frameworkScope = testingFramework.getFrameworkScope(methodWrapper);
+    try {
+      FrameworkScope frameworkScope = testingFramework.getFrameworkScope(methodWrapper);
 
-    assertResults(
-        frameworkScope,
-        testingFramework.getTestMethod(),
-        new MethodWrapper(Foo.class.getName(), "baz"),
-        new MethodWrapper(Foo.class.getName(), "bar"),
-        new MethodWrapper(Foo.class.getName(), "<init>"));
+      assertResults(
+          frameworkScope,
+          testingFramework.getTestMethod(),
+          new MethodWrapper(Foo.class.getName(), "baz"),
+          new MethodWrapper(Foo.class.getName(), "bar"),
+          new MethodWrapper(Foo.class.getName(), "<init>"));
+    } finally {
+      // Otherwise, the next test still loads the excluded class files
+      testingFramework.cleanUp();
+    }
   }
 
   @Test
   public void includeFoo() {
     MethodWrapper methodWrapper = new MethodWrapper(target, "foos", "java.util.List");
     TestingFramework testingFramework = new TestingFramework();
-    FrameworkScope frameworkScope = testingFramework.getFrameworkScope(methodWrapper);
+    try {
+      FrameworkScope frameworkScope = testingFramework.getFrameworkScope(methodWrapper);
 
-    assertResults(
-        frameworkScope,
-        testingFramework.getTestMethod(),
-        new MethodWrapper(Foo.class.getName(), "baz"),
-        new MethodWrapper(Foo.class.getName(), "bar"),
-        new MethodWrapper(Foo.class.getName(), "<init>"),
-        new MethodWrapper(java.lang.Object.class.getName(), "<init>"));
+      assertResults(
+          frameworkScope,
+          testingFramework.getTestMethod(),
+          new MethodWrapper(Foo.class.getName(), "baz"),
+          new MethodWrapper(Foo.class.getName(), "bar"),
+          new MethodWrapper(Foo.class.getName(), "<init>"),
+          new MethodWrapper(java.lang.Object.class.getName(), "<init>"));
+    } finally {
+      testingFramework.cleanUp();
+    }
   }
 
   private void assertResults(

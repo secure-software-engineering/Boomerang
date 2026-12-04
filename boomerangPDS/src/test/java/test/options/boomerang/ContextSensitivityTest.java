@@ -14,14 +14,12 @@
  */
 package test.options.boomerang;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.options.OptionAssertions;
 import test.options.OptionsTestInterceptor;
 import test.options.TestOptions;
 
-@Disabled("TODO Does not seem to work correctly")
 @ExtendWith(OptionsTestInterceptor.class)
 public class ContextSensitivityTest {
 
@@ -38,13 +36,37 @@ public class ContextSensitivityTest {
   @Test
   @TestOptions(
       expectedAllocSites = {"first", "second"},
-      contextSensitivity = false)
+      contextSensitivity = false,
+      requiresStaticCallGraph = true)
   public void negativeContextSensitivityTest() {
     ClassWithField c1 = new ClassWithField();
     ClassWithField c2 = new ClassWithField();
     setField(c1, "first");
     setField(c2, "second");
     OptionAssertions.queryFor(c1.field);
+  }
+
+  @Test
+  @TestOptions(expectedAllocSites = {"first"})
+  public void positiveContextSensitivityReturnTest() {
+    String first = identity("first");
+    String second = identity("second");
+    OptionAssertions.queryFor(first);
+  }
+
+  @Test
+  @TestOptions(
+      expectedAllocSites = {"first", "second"},
+      contextSensitivity = false,
+      requiresStaticCallGraph = true)
+  public void negativeContextSensitivityReturnTest() {
+    String first = identity("first");
+    String second = identity("second");
+    OptionAssertions.queryFor(first);
+  }
+
+  private static String identity(String s) {
+    return s;
   }
 
   private static void setField(ClassWithField c, String s) {

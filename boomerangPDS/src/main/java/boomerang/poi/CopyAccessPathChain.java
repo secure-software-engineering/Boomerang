@@ -164,7 +164,7 @@ public class CopyAccessPathChain<W extends Weight> {
 
   private void queueOrAdd(Transition<Field, INode<Node<Edge, Val>>> transToInsert) {
     if (reachable.contains(transToInsert.getTarget())) {
-      backwardSolver.getFieldAutomaton().addTransition(transToInsert);
+      backwardSolver.addFieldTransition(transToInsert);
     } else {
       delayedTransitions.put(
           transToInsert.getTarget(), new InsertFieldTransitionCallback(transToInsert));
@@ -179,7 +179,7 @@ public class CopyAccessPathChain<W extends Weight> {
     }
 
     public void trigger() {
-      backwardSolver.getFieldAutomaton().addTransition(trans);
+      backwardSolver.addFieldTransition(trans);
       addReachable(trans.getStart());
     }
 
