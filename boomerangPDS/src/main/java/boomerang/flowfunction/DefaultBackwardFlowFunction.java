@@ -22,6 +22,7 @@ import boomerang.scope.IInstanceFieldRef;
 import boomerang.scope.IStaticFieldRef;
 import boomerang.scope.InvokeExpr;
 import boomerang.scope.Method;
+import boomerang.scope.ParameterEntryVal;
 import boomerang.scope.Statement;
 import boomerang.scope.StaticFieldVal;
 import boomerang.scope.Val;
@@ -70,6 +71,9 @@ public class DefaultBackwardFlowFunction implements IBackwardFlowFunction {
         out.add(returnedVal);
       }
     }
+    if (returnedVal instanceof ParameterEntryVal && returnedVal.m().equals(callee)) {
+      out.add(returnedVal);
+    }
     if (callee.isStatic()) {
       out.add(returnedVal);
     }
@@ -92,8 +96,12 @@ public class DefaultBackwardFlowFunction implements IBackwardFlowFunction {
     int i = 0;
     for (Val arg : invokeExpr.getArgs()) {
       if (arg.equals(fact) && parameterLocals.size() > i) {
-        Val param = parameterLocals.get(i);
-        out.add(param);
+        // At the exit, a reassigned local need not hold the passed object; its entry value does
+        if (callee.isParameterReassigned(i)) {
+          out.add(new ParameterEntryVal(callee, i));
+        } else {
+          out.add(parameterLocals.get(i));
+        }
       }
       i++;
     }
