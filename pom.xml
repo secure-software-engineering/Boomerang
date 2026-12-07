@@ -74,7 +74,7 @@
         <license.dir>${project.basedir}</license.dir>
 
         <soot.version>4.7.1</soot.version>
-        <sootup.version>3.0.1</sootup.version>
+        <sootup.version>4.0.0</sootup.version>
         <opal.version>6.0.0</opal.version>
         <junit.version>6.1.3</junit.version>
         <guava.version>33.8.0-jre</guava.version>

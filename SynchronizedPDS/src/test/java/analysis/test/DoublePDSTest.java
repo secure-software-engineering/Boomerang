@@ -103,6 +103,12 @@ public class DoublePDSTest {
     }
 
     @Override
+    protected boolean isInSameMethod(Statement stmt, Statement otherStmt) {
+      // The test programs do not record methods; they only use context-sensitive solvers.
+      return true;
+    }
+
+    @Override
     public void computeSuccessor(Node<Statement, Variable> node) {
       Collection<State> states = successorMap.get(node);
       for (State s : states) {

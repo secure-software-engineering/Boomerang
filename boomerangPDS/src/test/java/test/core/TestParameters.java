@@ -27,4 +27,10 @@ public @interface TestParameters {
   boolean ignoreAllocSites() default false;
 
   TestingFramework.Framework[] skipFramework() default {};
+
+  /**
+   * Skip the test when the static call graph is used, e.g. because the test expects a call to be
+   * resolved in the context of the query, while the static call graph is context-insensitive.
+   */
+  boolean requiresOnTheFlyCallGraph() default false;
 }

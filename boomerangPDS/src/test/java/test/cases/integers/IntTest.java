@@ -15,17 +15,21 @@
 package test.cases.integers;
 
 import java.math.BigInteger;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import test.TestingFramework;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
+import test.core.TestConfig;
+import test.core.TestParameters;
 
-@Disabled("Extend IntAndStringAllocationSite")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
+@TestConfig(includedClasses = {"java.lang.Integer", "java.lang.Number"})
 public class IntTest {
 
+  // Soot propagates the constant into the query, so there is no variable to query
   @Test
+  @TestParameters(skipFramework = TestingFramework.Framework.SOOT)
   public void simpleAssign() {
     int allocation = 1;
     QueryMethods.intQueryFor(allocation, "1");
@@ -40,7 +44,9 @@ public class IntTest {
     QueryMethods.intQueryFor(allocation, "1,2");
   }
 
+  // Soot propagates the constant into the query, so there is no variable to query
   @Test
+  @TestParameters(skipFramework = TestingFramework.Framework.SOOT)
   public void simpleIntraAssign() {
     int allocation = 1;
     int y = allocation;

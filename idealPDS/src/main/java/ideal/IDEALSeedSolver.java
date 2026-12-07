@@ -363,6 +363,12 @@ public class IDEALSeedSolver<W extends Weight> {
       }
     }
     if (rule instanceof PushRule) {
+      if (rule.getS1().fact().equals(seed.var())) {
+        // The seed leaves the method that allocates it through a push rule from the seed's
+        // AllocVal at each call site of that method (see propagateUnbalancedToCallSite). That
+        // rule is no alias that enters a callee, so a strong update must not kill it
+        return false;
+      }
       PushRule<Edge, INode<Val>, W> pushRule = (PushRule<Edge, INode<Val>, W>) rule;
       Edge callSite = pushRule.getCallSite();
       if (idealWeightFunctions.isStrongUpdateStatement(callSite)) {

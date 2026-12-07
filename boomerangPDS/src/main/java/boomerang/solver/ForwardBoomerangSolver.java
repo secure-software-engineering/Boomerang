@@ -203,6 +203,17 @@ public abstract class ForwardBoomerangSolver<W extends Weight> extends AbstractB
   }
 
   @Override
+  protected void addContextInsensitiveCallSites(Statement callSite, Edge stmtInCallee) {
+    cfg.addSuccsOfListener(
+        new SuccessorListener(callSite) {
+          @Override
+          public void getSuccessor(Statement returnSite) {
+            addContextInsensitiveCallSite(new Edge(callSite, returnSite), stmtInCallee);
+          }
+        });
+  }
+
+  @Override
   protected void propagateUnbalancedToCallSite(
       Statement callSite, Transition<ControlFlowGraph.Edge, INode<Val>> transInCallee) {
     GeneratedState<Val, Edge> target = (GeneratedState<Val, Edge>) transInCallee.getTarget();

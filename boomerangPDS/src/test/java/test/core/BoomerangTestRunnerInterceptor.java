@@ -69,6 +69,10 @@ public class BoomerangTestRunnerInterceptor
             framework == testingFramework.getFramework(),
             "Test is configured to be skipped with " + framework);
       }
+      Assumptions.assumeFalse(
+          parameters.requiresOnTheFlyCallGraph()
+              && !BoomerangTestingOptionsBuilder.create().build().onTheFlyCallGraph(),
+          "Test requires the on-the-fly call graph");
       testingFramework.analyze(testClassName, testMethodName, parameters.ignoreAllocSites());
     }
 

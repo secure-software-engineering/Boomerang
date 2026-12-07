@@ -298,6 +298,17 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
   }
 
   @Override
+  protected void addContextInsensitiveCallSites(Statement callSite, Edge stmtInCallee) {
+    cfg.addPredsOfListener(
+        new PredecessorListener(callSite) {
+          @Override
+          public void getPredecessor(Statement pred) {
+            addContextInsensitiveCallSite(new Edge(pred, callSite), stmtInCallee);
+          }
+        });
+  }
+
+  @Override
   protected void propagateUnbalancedToCallSite(
       Statement callSite, Transition<Edge, INode<Val>> transInCallee) {
     GeneratedState<Val, Edge> target = (GeneratedState<Val, Edge>) transInCallee.getTarget();

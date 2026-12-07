@@ -18,6 +18,7 @@ import boomerang.flowfunction.IFlowFunctionFactory;
 import boomerang.options.BoomerangOptions;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
@@ -45,6 +46,9 @@ public class OptionsTestInterceptor implements InvocationInterceptor, AfterEachC
     }
 
     BoomerangOptions options = createBoomerangOptions(testOptions);
+    Assumptions.assumeFalse(
+        testOptions.requiresStaticCallGraph() && options.onTheFlyCallGraph(),
+        "Test requires a static call graph");
     testingFramework.analyze(
         testClassName, testMethodName, options, testOptions.expectedAllocSites());
 

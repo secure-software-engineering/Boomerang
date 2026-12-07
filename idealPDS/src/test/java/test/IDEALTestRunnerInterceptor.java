@@ -79,6 +79,7 @@ public class IDEALTestRunnerInterceptor
         Arrays.stream(testConfig.includedClasses())
             .map(Class::getName)
             .collect(Collectors.toList());
+    includedClasses.addAll(Arrays.asList(testConfig.includedClassNames()));
     Collection<String> excludedClasses =
         Arrays.stream(testConfig.excludedClasses())
             .map(Class::getName)
@@ -113,6 +114,9 @@ public class IDEALTestRunnerInterceptor
           framework == testingFramework.getFramework(),
           "Test is configured to be skipped with " + framework);
     }
+    Assumptions.assumeFalse(
+        parameters.requiresOnTheFlyCallGraph() && !options.onTheFlyCallGraph(),
+        "Test requires the on-the-fly call graph");
 
     testingFramework.analyze(
         testClassName,

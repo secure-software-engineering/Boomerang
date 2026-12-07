@@ -25,7 +25,6 @@ import static tests.TestHelper.t;
 import java.util.Collection;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import tests.TestHelper.Abstraction;
 import tests.TestHelper.StackSymbol;
@@ -33,7 +32,6 @@ import wpds.impl.PAutomaton;
 import wpds.impl.PushdownSystem;
 import wpds.impl.Transition;
 
-@Disabled
 public class PDSPrestarTests {
 
   private PushdownSystem<StackSymbol, Abstraction> pds;

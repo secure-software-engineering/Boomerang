@@ -541,7 +541,7 @@ public abstract class ExecuteImportFieldStmtPOI<W extends Weight> {
 
   private void queueOrAdd(Transition<Field, INode<Node<Edge, Val>>> transToInsert) {
     if (reachable.contains(transToInsert.getTarget())) {
-      flowSolver.getFieldAutomaton().addTransition(transToInsert);
+      flowSolver.addFieldTransition(transToInsert);
       addReachable(transToInsert.getStart());
     } else {
       delayedTransitions.put(
@@ -561,7 +561,7 @@ public abstract class ExecuteImportFieldStmtPOI<W extends Weight> {
     if (isLogEnabled()) {
       LOGGER.trace("Connecting {} into Field Automaton {}", connectingTrans, flowSolver);
     }
-    flowSolver.getFieldAutomaton().addTransition(connectingTrans);
+    flowSolver.addFieldTransition(connectingTrans);
     addReachable(connectingTrans.getStart());
   }
 
@@ -648,7 +648,7 @@ public abstract class ExecuteImportFieldStmtPOI<W extends Weight> {
     }
 
     public void trigger() {
-      flowSolver.getFieldAutomaton().addTransition(trans);
+      flowSolver.addFieldTransition(trans);
       addReachable(trans.getStart());
     }
 

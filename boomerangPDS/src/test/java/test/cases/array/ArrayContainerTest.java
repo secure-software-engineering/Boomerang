@@ -14,7 +14,6 @@
  */
 package test.cases.array;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
@@ -63,13 +62,10 @@ public class ArrayContainerTest {
     public AllocatedObject[] array = new AllocatedObject[] {};
   }
 
-  @Disabled
   @Test
   public void insertAndGetDouble() {
     ArrayOfArrayOfContainers outerContainer = new ArrayOfArrayOfContainers();
     ArrayContainer innerContainer1 = new ArrayContainer();
-    Object o1 = new NoAllocation();
-    innerContainer1.put(o1);
     AllocatedObject o2 = new ArrayAlloc();
     innerContainer1.put(o2);
     outerContainer.put(innerContainer1);

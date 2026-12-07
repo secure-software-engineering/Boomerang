@@ -17,7 +17,6 @@ package typestate;
 import assertions.Assertions;
 import java.util.ArrayList;
 import java.util.Stack;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.IDEALTestRunnerInterceptor;
@@ -118,9 +117,8 @@ public class StackTest {
     Assertions.mustBeInAcceptingState(c);
   }
 
-  @Disabled("Broken since refactoring scope")
   @Test
-  @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 1)
+  @TestParameters(expectedSeedCount = 1, expectedAssertionCount = 2)
   public void testInNewObject() {
     ObjectWithStack oWithStack = new ObjectWithStack();
     oWithStack.pushStack(new Object());

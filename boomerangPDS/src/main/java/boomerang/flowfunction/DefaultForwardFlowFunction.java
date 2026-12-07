@@ -213,7 +213,8 @@ public class DefaultForwardFlowFunction implements IForwardFlowFunction {
           IInstanceFieldRef ifr = curr.getFieldLoad();
           return !ifr.getBase().equals(value);
         }
-        return true;
+        // Nor for a self-assignment x = x, which leaves x unchanged
+        return !curr.getRightOp().equals(value);
       }
       if (curr.isStaticFieldStore()) {
         StaticFieldVal sf = curr.getStaticField().asStaticFieldVal();
