@@ -99,6 +99,16 @@ public class AllocVal extends Val {
   }
 
   @Override
+  public boolean mapsToArgumentAtStart(int i) {
+    return delegate.mapsToArgumentAtStart(i);
+  }
+
+  @Override
+  public boolean mapsToArgumentAtExit(int i) {
+    return delegate.mapsToArgumentAtExit(i);
+  }
+
+  @Override
   public boolean isArrayAllocationVal() {
     return delegate.isArrayAllocationVal();
   }

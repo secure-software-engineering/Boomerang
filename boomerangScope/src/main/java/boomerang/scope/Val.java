@@ -93,6 +93,19 @@ public abstract class Val {
     return i < m().getParameterLocals().size() && m().getParameterLocal(i).equals(this);
   }
 
+  /** Whether this fact, at its method's start, holds the object passed as argument {@code i}. */
+  public boolean mapsToArgumentAtStart(int i) {
+    return isParameterLocal(i);
+  }
+
+  /**
+   * Whether this fact, at its method's exit, holds the object passed as argument {@code i}. A
+   * parameter local the method assigns to need not, its {@link ParameterEntryVal} does instead.
+   */
+  public boolean mapsToArgumentAtExit(int i) {
+    return isParameterLocal(i) && !m().isParameterReassigned(i);
+  }
+
   public abstract boolean isIntConstant();
 
   public abstract int getIntValue();
