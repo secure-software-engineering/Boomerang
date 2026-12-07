@@ -23,14 +23,12 @@ import static tests.TestHelper.wpush;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import tests.TestHelper.Abstraction;
 import tests.TestHelper.StackSymbol;
 import wpds.impl.WeightedPAutomaton;
 import wpds.impl.WeightedPushdownSystem;
 
-@Disabled
 public class WPDSPreStarTests {
   private WeightedPushdownSystem<StackSymbol, Abstraction, NumWeight> pds;
 

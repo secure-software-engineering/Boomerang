@@ -26,6 +26,7 @@ import boomerang.controlflowgraph.SuccessorListener;
 import boomerang.debugger.Debugger;
 import boomerang.options.BoomerangOptions;
 import boomerang.poi.AbstractPOI;
+import boomerang.poi.CommonCallingContext;
 import boomerang.poi.CopyAccessPathChain;
 import boomerang.poi.ExecuteImportFieldStmtPOI;
 import boomerang.poi.PointOfIndirection;
@@ -44,9 +45,11 @@ import boomerang.scope.IInstanceFieldRef;
 import boomerang.scope.Method;
 import boomerang.scope.Statement;
 import boomerang.scope.StaticFieldVal;
+import boomerang.scope.Type;
 import boomerang.scope.Val;
 import boomerang.scope.fields.ArrayField;
 import boomerang.scope.fields.EmptyField;
+import boomerang.scope.fields.EpsilonField;
 import boomerang.scope.fields.StringBasedField;
 import boomerang.solver.AbstractBoomerangSolver;
 import boomerang.solver.BackwardBoomerangSolver;
@@ -64,12 +67,15 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Table;
 import com.google.common.collect.Table.Cell;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -91,6 +97,7 @@ import wpds.impl.Transition;
 import wpds.impl.Weight;
 import wpds.impl.WeightedPAutomaton;
 import wpds.interfaces.WPAStateListener;
+import wpds.interfaces.WPAUpdateListener;
 
 public abstract class WeightedBoomerang<W extends Weight> {
 
@@ -138,7 +145,7 @@ public abstract class WeightedBoomerang<W extends Weight> {
                   genField,
                   key,
                   createCallSummaries(null, backwardCallSummaries),
-                  createFieldSummaries(null, backwardFieldSummaries),
+                  createFieldSummaries(null, new SummaryNestedWeightedPAutomatons<>()),
                   frameworkScope,
                   options,
                   null) {
@@ -156,7 +163,8 @@ public abstract class WeightedBoomerang<W extends Weight> {
 
                 @Override
                 protected boolean forceUnbalanced(INode<Val> node, Collection<INode<Val>> sources) {
-                  return sources.contains(rootQuery) && callAutomaton.isUnbalancedState(node);
+                  return sources.stream().anyMatch(rootQueries::contains)
+                      && callAutomaton.isUnbalancedState(node);
                 }
 
                 @Override
@@ -422,11 +430,7 @@ public abstract class WeightedBoomerang<W extends Weight> {
   private ObservableICFG<Statement, Method> bwicfg;
   private final NestedWeightedPAutomatons<Edge, INode<Val>, W> backwardCallSummaries =
       new SummaryNestedWeightedPAutomatons<>();
-  private final NestedWeightedPAutomatons<Field, INode<Node<Edge, Val>>, W> backwardFieldSummaries =
-      new SummaryNestedWeightedPAutomatons<>();
   private final NestedWeightedPAutomatons<Edge, INode<Val>, W> forwardCallSummaries =
-      new SummaryNestedWeightedPAutomatons<>();
-  private final NestedWeightedPAutomatons<Field, INode<Node<Edge, Val>>, W> forwardFieldSummaries =
       new SummaryNestedWeightedPAutomatons<>();
   private final DefaultValueMap<FieldWritePOI, FieldWritePOI> fieldWrites =
       new DefaultValueMap<>() {
@@ -442,7 +446,20 @@ public abstract class WeightedBoomerang<W extends Weight> {
   private final Stopwatch analysisWatch = Stopwatch.createUnstarted();
   private final DataFlowScope dataFlowscope;
   private final CallGraph callGraph;
-  private INode<Val> rootQuery;
+  /**
+   * The start states of the backward queries that may return to any caller of their method. All
+   * backward queries share one solver, so it has to tell them apart by their start states. These
+   * are the first backward query and every later root query (e.g. of the call graph resolver) that
+   * starts in a method of {@link #contextFreeMethods}.
+   */
+  private final Set<INode<Val>> rootQueries = new HashSet<>();
+
+  /**
+   * The methods in which a top-level query starts: there, no calling context is known, so a query
+   * started there may return to any caller. A query started in another method was triggered by a
+   * flow that entered that method from a known call site and must stay in that context.
+   */
+  private final Set<Method> contextFreeMethods = new HashSet<>();
 
   public WeightedBoomerang(FrameworkScope frameworkScope) {
     this(frameworkScope, BoomerangOptions.DEFAULT());
@@ -492,7 +509,9 @@ public abstract class WeightedBoomerang<W extends Weight> {
             sourceQuery,
             genField,
             createCallSummaries(sourceQuery, forwardCallSummaries),
-            createFieldSummaries(sourceQuery, forwardFieldSummaries),
+            // Generated field states do not identify their query, so each solver keeps its own
+            // field summaries; a shared map lets transitions of one query reach another
+            createFieldSummaries(sourceQuery, new SummaryNestedWeightedPAutomatons<>()),
             frameworkScope,
             options,
             sourceQuery.getType()) {
@@ -620,8 +639,13 @@ public abstract class WeightedBoomerang<W extends Weight> {
       @Override
       public WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W>
           getSummaryAutomaton(INode<Node<ControlFlowGraph.Edge, Val>> target) {
-        if (target.fact().equals(sourceQuery.asNode())) {
-          return queryToSolvers.getOrCreate(sourceQuery).getFieldAutomaton();
+        if (sourceQuery != null) {
+          ForwardBoomerangSolver<W> solver = queryToSolvers.getOrCreate(sourceQuery);
+          // The states a query starts from are shared by all queries of the same allocation
+          if (target.fact().equals(sourceQuery.asNode())
+              || target.equals(solver.createQueryNodeField(sourceQuery))) {
+            return solver.getFieldAutomaton();
+          }
         }
         return summaries.getSummaryAutomaton(target);
       }
@@ -695,6 +719,133 @@ public abstract class WeightedBoomerang<W extends Weight> {
     return queryGraph;
   }
 
+  /**
+   * The backward query reached the allocation of an object whose field it reads. The field's value
+   * may be written after the allocation, through an alias of the object. The forward query of the
+   * object finds the aliases; at each of their stores to the field, the backward query continues
+   * with the access path it had at the allocation.
+   */
+  private void continueAtAliasedFieldStores(
+      Node<ControlFlowGraph.Edge, Val> allocNode, ForwardQuery forwardQuery, Field field) {
+    queryToSolvers
+        .getOrCreate(forwardQuery)
+        .getFieldAutomaton()
+        .registerListener(
+            (WPAUpdateListener<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W>)
+                (aliasTrans, weight, aut) -> {
+                  if (aliasTrans.getStart() instanceof GeneratedState
+                      || !aliasTrans.getLabel().equals(EmptyField.getInstance())) {
+                    return;
+                  }
+                  Node<ControlFlowGraph.Edge, Val> alias = aliasTrans.getStart().fact();
+                  Statement stmt = alias.stmt().getStart();
+                  boolean storesField =
+                      field instanceof ArrayField
+                          ? stmt.isArrayStore()
+                              && stmt.getArrayBase().getBase().equals(alias.fact())
+                          : stmt.isFieldStore()
+                              && stmt.getFieldStore().getBase().equals(alias.fact())
+                              && stmt.getFieldStore().getField().equals(field);
+                  if (storesField) {
+                    backwardSolverIns.addNormalFieldFlow(allocNode, alias);
+                    backwardSolverIns.addNormalCallFlow(allocNode, alias);
+                  }
+                });
+  }
+
+  /**
+   * Waits for a field to follow an array index on the access path of a backward query, as in
+   * a.[i].f, and then finds the aliases of the array that store elements to it.
+   */
+  private final class ArrayElementFieldListener
+      extends WPAStateListener<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> {
+
+    private final ArrayField arrayField;
+    private final AllocVal val;
+    private final BackwardQuery key;
+    private final Node<ControlFlowGraph.Edge, Val> node;
+
+    ArrayElementFieldListener(
+        INode<Node<ControlFlowGraph.Edge, Val>> state,
+        ArrayField arrayField,
+        AllocVal val,
+        BackwardQuery key,
+        Node<ControlFlowGraph.Edge, Val> node) {
+      super(state);
+      this.arrayField = arrayField;
+      this.val = val;
+      this.key = key;
+      this.node = node;
+    }
+
+    @Override
+    public void onOutTransitionAdded(
+        Transition<Field, INode<Node<ControlFlowGraph.Edge, Val>>> t,
+        W w,
+        WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> aut) {
+      if (t.getLabel().equals(EmptyField.getInstance())
+          || t.getLabel().equals(EpsilonField.getInstance())
+          || t.getLabel() instanceof ArrayField) {
+        return;
+      }
+      ForwardQuery arrayQuery = new ForwardQuery(node.stmt(), val);
+      forwardSolve(arrayQuery);
+      queryGraph.addEdge(key, node, arrayQuery);
+      continueAtAliasedFieldStores(node, arrayQuery, arrayField);
+    }
+
+    @Override
+    public void onInTransitionAdded(
+        Transition<Field, INode<Node<ControlFlowGraph.Edge, Val>>> t,
+        W w,
+        WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> aut) {}
+
+    @Override
+    public boolean equals(Object o) {
+      if (!super.equals(o)) return false;
+      ArrayElementFieldListener other = (ArrayElementFieldListener) o;
+      return arrayField.equals(other.arrayField)
+          && val.equals(other.val)
+          && key.equals(other.key)
+          && node.equals(other.node);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(super.hashCode(), arrayField, val, key, node);
+    }
+  }
+
+  /**
+   * Whether the allocation {@code val} may hold array elements {@code depth} dimensions deep. The
+   * backward flow ignores types, so its field stack may index into an allocation that is no array,
+   * like {@code null} or {@code new A()}, or index deeper than the array has dimensions. The forward
+   * queries for such elements cannot find anything but cost as much as the allocation's own query.
+   */
+  private static boolean canHoldArrayElements(AllocVal val, int depth) {
+    Val allocation = val.getAllocVal();
+    Type type;
+    if (allocation.isArrayAllocationVal()) {
+      type = allocation.getType();
+    } else if (allocation.isNewExpr() || allocation.isNull() || allocation.isConstant()) {
+      return false;
+    } else {
+      // An allocation site of a custom IAllocationSite, typed by the local it is assigned to
+      type = val.getType();
+    }
+    for (int i = 0; i < depth; i++) {
+      if (!type.isArrayType()) {
+        // Only these types can be arrays, too
+        String name = type.toString();
+        return name.equals("java.lang.Object")
+            || name.equals("java.lang.Cloneable")
+            || name.equals("java.io.Serializable");
+      }
+      type = type.getArrayBaseType();
+    }
+    return true;
+  }
+
   private final class EmptyFieldListener
       extends WPAStateListener<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> {
 
@@ -729,23 +880,41 @@ public abstract class WeightedBoomerang<W extends Weight> {
         Transition<Field, INode<Node<ControlFlowGraph.Edge, Val>>> t,
         W w,
         WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> weightedPAutomaton) {
-      if (!t.getLabel().equals(EmptyField.getInstance()) && !(t.getLabel() instanceof ArrayField))
-        return;
+      if (t.getLabel().equals(EpsilonField.getInstance())) return;
       Optional<AllocVal> allocNode = isAllocationNode(node.stmt(), node.fact());
       if (allocNode.isPresent()) {
         AllocVal val = allocNode.get();
         ForwardQuery forwardQuery;
         if (t.getLabel() instanceof ArrayField) {
+          if (!canHoldArrayElements(val, 1)) {
+            // The backward flow ignores types, so it may reach an allocation that is no array
+            return;
+          }
+          // An array element whose field the query reads, as in a.[i].f
+          WeightedBoomerang.this
+              .backwardSolverIns
+              .getFieldAutomaton()
+              .registerListener(
+                  new ArrayElementFieldListener(
+                      t.getTarget(), (ArrayField) t.getLabel(), val, key, node));
           WeightedBoomerang.this
               .backwardSolverIns
               .getFieldAutomaton()
               .registerListener(
                   new ArrayAllocationListener(
-                      ((ArrayField) t.getLabel()).getIndex(), t.getTarget(), val, key, node));
+                      List.of(((ArrayField) t.getLabel()).getIndex()),
+                      Set.of(t.getStart(), t.getTarget()),
+                      t.getTarget(),
+                      val,
+                      key,
+                      node));
         } else {
           forwardQuery = new ForwardQuery(node.stmt(), val);
           forwardSolve(forwardQuery);
           queryGraph.addEdge(key, node, forwardQuery);
+          if (!t.getLabel().equals(EmptyField.getInstance())) {
+            continueAtAliasedFieldStores(node, forwardQuery, t.getLabel());
+          }
         }
       }
     }
@@ -761,22 +930,30 @@ public abstract class WeightedBoomerang<W extends Weight> {
     }
   }
 
+  /**
+   * Collects the array indices on the field stack of an array allocation. The indices start the
+   * forward queries for the array's elements, which may lie in sub-arrays of a multi-dimensional
+   * array allocation.
+   */
   private final class ArrayAllocationListener
       extends WPAStateListener<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> {
 
-    private final int arrayAccessIndex;
+    private final List<Integer> indices;
+    private final Set<INode<Node<ControlFlowGraph.Edge, Val>>> visitedStates;
     private final AllocVal val;
     private final BackwardQuery key;
     private final Node<ControlFlowGraph.Edge, Val> node;
 
     public ArrayAllocationListener(
-        int arrayAccessIndex,
+        List<Integer> indices,
+        Set<INode<Node<ControlFlowGraph.Edge, Val>>> visitedStates,
         INode<Node<ControlFlowGraph.Edge, Val>> target,
         AllocVal val,
         BackwardQuery key,
         Node<ControlFlowGraph.Edge, Val> node) {
       super(target);
-      this.arrayAccessIndex = arrayAccessIndex;
+      this.indices = indices;
+      this.visitedStates = visitedStates;
       this.val = val;
       this.key = key;
       this.node = node;
@@ -787,17 +964,37 @@ public abstract class WeightedBoomerang<W extends Weight> {
         Transition<Field, INode<Node<ControlFlowGraph.Edge, Val>>> t,
         W w,
         WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> weightedPAutomaton) {
-      if (t.getLabel().equals(EmptyField.getInstance())) {
-        ForwardQueryArray forwardQuery = new ForwardQueryArray(node.stmt(), val, arrayAccessIndex);
+      if (t.getLabel().equals(EmptyField.getInstance()) && indices.size() == 1) {
+        ForwardQueryArray forwardQuery = new ForwardQueryArray(node.stmt(), val, indices.get(0));
         forwardSolve(forwardQuery);
         queryGraph.addEdge(key, node, forwardQuery);
       }
       if (t.getLabel() instanceof ArrayField) {
+        List<Integer> extendedIndices = new ArrayList<>(indices);
+        extendedIndices.add(((ArrayField) t.getLabel()).getIndex());
+        if (!canHoldArrayElements(val, extendedIndices.size())) {
+          return;
+        }
+
         ForwardQueryMultiDimensionalArray forwardQuery =
-            new ForwardQueryMultiDimensionalArray(
-                node.stmt(), val, arrayAccessIndex, ((ArrayField) t.getLabel()).getIndex());
+            new ForwardQueryMultiDimensionalArray(node.stmt(), val, extendedIndices);
         forwardSolve(forwardQuery);
         queryGraph.addEdge(key, node, forwardQuery);
+
+        // Deeper dimensions; stop at cycles in the field automaton
+        if (!visitedStates.contains(t.getTarget())) {
+          Set<INode<Node<ControlFlowGraph.Edge, Val>>> extendedVisitedStates =
+              new HashSet<>(visitedStates);
+          extendedVisitedStates.add(t.getTarget());
+          weightedPAutomaton.registerListener(
+              new ArrayAllocationListener(
+                  List.copyOf(extendedIndices),
+                  Set.copyOf(extendedVisitedStates),
+                  t.getTarget(),
+                  val,
+                  key,
+                  node));
+        }
       }
     }
 
@@ -813,10 +1010,8 @@ public abstract class WeightedBoomerang<W extends Weight> {
 
     @Override
     public int hashCode() {
-      final int prime = 31;
-      int result = super.hashCode();
-      result = prime * result + getEnclosingInstance().hashCode();
-      return result;
+      return java.util.Objects.hash(
+          super.hashCode(), getEnclosingInstance(), indices, visitedStates, val, key, node);
     }
 
     @Override
@@ -825,7 +1020,12 @@ public abstract class WeightedBoomerang<W extends Weight> {
       if (!super.equals(obj)) return false;
       if (getClass() != obj.getClass()) return false;
       ArrayAllocationListener other = (ArrayAllocationListener) obj;
-      return getEnclosingInstance().equals(other.getEnclosingInstance());
+      return getEnclosingInstance().equals(other.getEnclosingInstance())
+          && indices.equals(other.indices)
+          && visitedStates.equals(other.visitedStates)
+          && val.equals(other.val)
+          && key.equals(other.key)
+          && node.equals(other.node);
     }
   }
 
@@ -962,6 +1162,7 @@ public abstract class WeightedBoomerang<W extends Weight> {
     boolean timedout = false;
     try {
       queryGraph.addRoot(query);
+      contextFreeMethods.add(query.cfgEdge().getMethod());
       LOGGER.trace("Starting forward analysis of: {}", query);
       forwardSolve(query);
       LOGGER.trace(
@@ -1141,8 +1342,12 @@ public abstract class WeightedBoomerang<W extends Weight> {
     INode<Node<ControlFlowGraph.Edge, Val>> fieldTarget = solver.createQueryNodeField(query);
     INode<Val> callTarget =
         solver.generateCallState(new SingleNode<>(query.var()), query.cfgEdge());
-    if (rootQuery == null) {
-      rootQuery = callTarget;
+    Method method = query.cfgEdge().getMethod();
+    if (rootQueries.isEmpty()) {
+      contextFreeMethods.add(method);
+      rootQueries.add(callTarget);
+    } else if (queryGraph.isRoot(query) && contextFreeMethods.contains(method)) {
+      rootQueries.add(callTarget);
     }
     solver.solve(
         query.asNode(), EmptyField.getInstance(), fieldTarget, query.cfgEdge(), callTarget);
@@ -1162,20 +1367,18 @@ public abstract class WeightedBoomerang<W extends Weight> {
         ForwardQueryMultiDimensionalArray arrayQuery = ((ForwardQueryMultiDimensionalArray) query);
         Node<ControlFlowGraph.Edge, Val> node =
             new Node<>(query.cfgEdge(), query.getAllocVal().getDelegate());
-        SingleNode<Node<ControlFlowGraph.Edge, Val>> sourveVal = new SingleNode<>(node);
-        INode<Node<ControlFlowGraph.Edge, Val>> genState1 =
-            solver.generateFieldState(sourveVal, ArrayField.getInstance(arrayQuery.getIndex1()));
-        insertTransition(
-            solver.getFieldAutomaton(),
-            new Transition<>(sourveVal, ArrayField.getInstance(arrayQuery.getIndex1()), genState1));
-        INode<Node<ControlFlowGraph.Edge, Val>> genState2 =
-            solver.generateFieldState(sourveVal, ArrayField.getInstance(arrayQuery.getIndex2()));
-        insertTransition(
-            solver.getFieldAutomaton(),
-            new Transition<>(genState1, ArrayField.getInstance(arrayQuery.getIndex2()), genState2));
-        insertTransition(
-            solver.getFieldAutomaton(),
-            new Transition<>(genState2, EmptyField.getInstance(), fieldTarget));
+        SingleNode<Node<ControlFlowGraph.Edge, Val>> sourceVal = new SingleNode<>(node);
+        INode<Node<ControlFlowGraph.Edge, Val>> current = sourceVal;
+        for (Integer index : arrayQuery.getIndices()) {
+          ArrayField arrayField = ArrayField.getInstance(index);
+          // Generate the states from the previous state, so that repeated indices get distinct
+          // states
+          INode<Node<ControlFlowGraph.Edge, Val>> genState =
+              solver.generateFieldState(current, arrayField);
+          insertTransition(solver, new Transition<>(current, arrayField, genState));
+          current = genState;
+        }
+        insertTransition(solver, new Transition<>(current, EmptyField.getInstance(), fieldTarget));
       } else {
         ForwardQueryArray arrayQuery = ((ForwardQueryArray) query);
         Node<ControlFlowGraph.Edge, Val> node =
@@ -1184,10 +1387,10 @@ public abstract class WeightedBoomerang<W extends Weight> {
         INode<Node<ControlFlowGraph.Edge, Val>> genState =
             solver.generateFieldState(sourceVal, ArrayField.getInstance(arrayQuery.getIndex()));
         insertTransition(
-            solver.getFieldAutomaton(),
+            solver,
             new Transition<>(sourceVal, ArrayField.getInstance(arrayQuery.getIndex()), genState));
         insertTransition(
-            solver.getFieldAutomaton(),
+            solver,
             new Transition<>(genState, EmptyField.getInstance(), fieldTarget));
       }
     }
@@ -1219,36 +1422,9 @@ public abstract class WeightedBoomerang<W extends Weight> {
   }
 
   private boolean insertTransition(
-      final WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> aut,
+      AbstractBoomerangSolver<W> solver,
       Transition<Field, INode<Node<ControlFlowGraph.Edge, Val>>> transition) {
-    if (!aut.nested()) {
-      return aut.addTransition(transition);
-    }
-    INode<Node<ControlFlowGraph.Edge, Val>> target = transition.getTarget();
-    if (!(target instanceof GeneratedState)) {
-      forwardFieldSummaries.putSummaryAutomaton(target, aut);
-
-      aut.registerListener(
-          (t, w, aut12) -> {
-            if (t.getStart() instanceof GeneratedState) {
-              WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> n =
-                  forwardFieldSummaries.getSummaryAutomaton(t.getStart());
-              aut12.addNestedAutomaton(n);
-            }
-          });
-      return aut.addTransition(transition);
-    }
-    final WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> nested =
-        forwardFieldSummaries.getSummaryAutomaton(target);
-    nested.registerListener(
-        (t, w, aut1) -> {
-          if (t.getStart() instanceof GeneratedState) {
-            WeightedPAutomaton<Field, INode<Node<ControlFlowGraph.Edge, Val>>, W> n =
-                forwardFieldSummaries.getSummaryAutomaton(t.getStart());
-            aut1.addNestedAutomaton(n);
-          }
-        });
-    return nested.addTransition(transition);
+    return solver.addFieldTransition(transition);
   }
 
   public class FieldWritePOI extends AbstractPOI<Edge, Val, Field> {
@@ -1263,14 +1439,24 @@ public abstract class WeightedBoomerang<W extends Weight> {
       } else if (flowAllocation instanceof ForwardQuery) {
         ForwardBoomerangSolver<W> baseSolver = queryToSolvers.get(baseAllocation);
         ForwardBoomerangSolver<W> flowSolver = queryToSolvers.get(flowAllocation);
-        ExecuteImportFieldStmtPOI<W> exec =
-            new ExecuteImportFieldStmtPOI<>(baseSolver, flowSolver, FieldWritePOI.this) {
-              public void activate(INode<Node<Edge, Val>> start) {
-                activateAllPois(new SolverPair(flowSolver, baseSolver), start);
-              }
-            };
-        registerActivationListener(new SolverPair(flowSolver, baseSolver), exec);
-        exec.solve();
+        // The base and the stored value only meet at the store in a common calling context
+        new CommonCallingContext<>(
+                baseSolver,
+                getBaseVar(),
+                flowSolver,
+                getStoredVar(),
+                getCfgEdge(),
+                () -> {
+                  ExecuteImportFieldStmtPOI<W> exec =
+                      new ExecuteImportFieldStmtPOI<>(baseSolver, flowSolver, FieldWritePOI.this) {
+                        public void activate(INode<Node<Edge, Val>> start) {
+                          activateAllPois(new SolverPair(flowSolver, baseSolver), start);
+                        }
+                      };
+                  registerActivationListener(new SolverPair(flowSolver, baseSolver), exec);
+                  exec.solve();
+                })
+            .start();
       }
     }
   }

@@ -32,6 +32,9 @@ public @interface TestConfig {
 
   Class<?>[] includedClasses() default {};
 
+  /** Like {@link #includedClasses()}, for classes that are not accessible, e.g. a$B */
+  String[] includedClassNames() default {};
+
   Class<?>[] excludedClasses() default {};
 
   FlowFunctions flowFunctions() default FlowFunctions.DEFAULT;

@@ -25,6 +25,18 @@ import wpds.interfaces.WPAUpdateListener;
 import wpds.interfaces.WPDSUpdateListener;
 
 public abstract class PostStar<N extends Location, D extends State, W extends Weight> {
+  private final NestedWeightedPAutomatons<N, D, W> summaries =
+      new NestedWeightedPAutomatons<>() {
+        @Override
+        public void putSummaryAutomaton(D target, WeightedPAutomaton<N, D, W> aut) {
+          PostStar.this.putSummaryAutomaton(target, aut);
+        }
+
+        @Override
+        public WeightedPAutomaton<N, D, W> getSummaryAutomaton(D target) {
+          return PostStar.this.getSummaryAutomaton(target);
+        }
+      };
   private IPushdownSystem<N, D, W> pds;
   private WeightedPAutomaton<N, D, W> fa;
 
@@ -281,8 +293,8 @@ public abstract class PostStar<N extends Location, D extends State, W extends We
           update(calleeTransition, fa.getOne());
         } else {
           if (!fa.isGeneratedState(irState)) throw new RuntimeException("State must be generated");
-          final WeightedPAutomaton<N, D, W> summary =
-              getOrCreateSummaryAutomaton(irState, calleeTransition, fa.getOne(), aut);
+          final WeightedPAutomaton<N, D, W> summary = summaryOf(irState, aut);
+          summary.addWeightForTransition(calleeTransition, fa.getOne());
           summary.registerListener(
               new WPAUpdateListener<N, D, W>() {
 
@@ -331,33 +343,19 @@ public abstract class PostStar<N extends Location, D extends State, W extends We
   }
 
   private void update(Transition<N, D> trans, W weight) {
-    if (!fa.nested()) {
-      fa.addWeightForTransition(trans, weight);
-    } else {
-      getSummaryAutomaton(trans.getTarget()).addWeightForTransition(trans, weight);
-    }
+    automatonFor(trans).addWeightForTransition(trans, weight);
   }
 
   private W getWeightFor(Transition<N, D> trans) {
-    if (!fa.nested()) {
-      return fa.getWeightFor(trans);
-    } else {
-      return getSummaryAutomaton(trans.getTarget()).getWeightFor(trans);
-    }
+    return automatonFor(trans).getWeightFor(trans);
   }
 
-  private WeightedPAutomaton<N, D, W> getOrCreateSummaryAutomaton(
-      D target, Transition<N, D> transition, W weight, WeightedPAutomaton<N, D, W> context) {
-    WeightedPAutomaton<N, D, W> aut = getSummaryAutomaton(target);
-    if (aut == null) {
-      aut = context.createNestedAutomaton(target);
-      putSummaryAutomaton(target, aut);
-      aut.setInitialAutomaton(fa);
-    } else {
-      context.addNestedAutomaton(aut);
-    }
-    aut.addWeightForTransition(transition, weight);
-    return aut;
+  private WeightedPAutomaton<N, D, W> automatonFor(Transition<N, D> trans) {
+    return summaries.automatonFor(fa, trans);
+  }
+
+  private WeightedPAutomaton<N, D, W> summaryOf(D state, WeightedPAutomaton<N, D, W> context) {
+    return summaries.summaryOf(state, fa, context);
   }
 
   public abstract void putSummaryAutomaton(D target, WeightedPAutomaton<N, D, W> aut);

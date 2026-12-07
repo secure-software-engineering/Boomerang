@@ -14,7 +14,6 @@
  */
 package test.cases.statics;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
@@ -59,7 +58,6 @@ public class StaticFieldFlowsTest {
     QueryMethods.queryFor(alias);
   }
 
-  @Disabled
   @Test
   public void getAndSet() {
     setStatic();

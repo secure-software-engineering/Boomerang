@@ -14,6 +14,7 @@
  */
 package boomerang;
 
+import boomerang.callgraph.CalleeListener;
 import boomerang.callgraph.CallerListener;
 import boomerang.callgraph.ObservableICFG;
 import boomerang.scope.ControlFlowGraph;
@@ -115,12 +116,9 @@ public class QueryGraph<W extends Weight> {
         WeightedPAutomaton<Edge, INode<Val>, W> weightedPAutomaton) {
       if (t.getStart() instanceof GeneratedState && callee != null) {
         Edge callSiteLabel = t.getLabel();
-        getSolver(child)
-            .allowUnbalanced(
-                callee,
-                (parent instanceof BackwardQuery
-                    ? callSiteLabel.getTarget()
-                    : callSiteLabel.getStart()));
+        Statement callSite =
+            parent instanceof BackwardQuery ? callSiteLabel.getTarget() : callSiteLabel.getStart();
+        allowUnbalancedReturnsTo(callSite, callee);
       }
       if (t.getTarget() instanceof GeneratedState) {
         getSolver(parent)
@@ -167,6 +165,31 @@ public class QueryGraph<W extends Weight> {
       if (parent == null) {
         return other.parent == null;
       } else return parent.equals(other.parent);
+    }
+
+    /**
+     * Lets the child return from the callees of {@code callSite} to it. {@code callee} is the
+     * method in which the parent left the call: the method the call site entered, unless a static
+     * field jumped the parent from its load into the method of a store, which keeps the frame.
+     */
+    private void allowUnbalancedReturnsTo(Statement callSite, Method callee) {
+      AbstractBoomerangSolver<W> childSolver = getSolver(child);
+      childSolver.allowUnbalanced(callee, callSite);
+      icfg.addCalleeListener(
+          new CalleeListener<>() {
+            @Override
+            public Statement getObservedCaller() {
+              return callSite;
+            }
+
+            @Override
+            public void onCalleeAdded(Statement site, Method calleeOfSite) {
+              childSolver.allowUnbalanced(calleeOfSite, site);
+            }
+
+            @Override
+            public void onNoCalleeFound() {}
+          });
     }
 
     private QueryGraph getEnclosingInstance() {

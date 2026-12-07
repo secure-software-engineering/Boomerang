@@ -28,4 +28,7 @@ public @interface TestParameters {
   int expectedAssertionCount();
 
   TestingFramework.Framework[] skipFrameworks() default {};
+
+  /** Whether the test only holds with the on-the-fly (demand-driven) call graph */
+  boolean requiresOnTheFlyCallGraph() default false;
 }

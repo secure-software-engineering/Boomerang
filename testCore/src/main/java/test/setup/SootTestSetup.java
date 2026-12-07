@@ -33,6 +33,9 @@ import soot.options.Options;
 
 public class SootTestSetup implements TestSetup {
 
+  private static final List<String> JDK_PACKAGES =
+      List.of("java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*");
+
   private SootMethod testMethod;
 
   @Override
@@ -57,7 +60,10 @@ public class SootTestSetup implements TestSetup {
     Options.v().setPhaseOption("cg.cha", "on");
     Options.v().setPhaseOption("cg.cha", "all-reachable:true");
 
-    Options.v().set_exclude(excludedPackages);
+    // Like the SootUp setup, load JDK bodies only for the classes a test includes
+    List<String> excluded = new ArrayList<>(JDK_PACKAGES);
+    excluded.addAll(excludedPackages);
+    Options.v().set_exclude(excluded);
     Options.v().set_include(includedPackages);
 
     SootClass sootTestCaseClass =

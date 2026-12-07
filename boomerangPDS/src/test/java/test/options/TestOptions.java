@@ -49,4 +49,10 @@ public @interface TestOptions {
   boolean callSummaries() default false;
 
   boolean fieldSummaries() default false;
+
+  /**
+   * Skip the test when the on-the-fly call graph is enabled, e.g. because the analysis has to know
+   * all callers of a method, while the on-the-fly call graph only knows the callers it resolved.
+   */
+  boolean requiresStaticCallGraph() default false;
 }

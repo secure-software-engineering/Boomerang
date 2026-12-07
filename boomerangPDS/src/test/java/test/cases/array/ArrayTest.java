@@ -14,7 +14,6 @@
  */
 package test.cases.array;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
@@ -74,13 +73,12 @@ public class ArrayTest {
     QueryMethods.queryFor(query);
   }
 
-  @Disabled
   @Test
   public void threeDimensionalArray() {
-    Object[][][] array = new Object[3][3][1];
+    Object[][][] array = new Object[3][3][2];
     array[1][2][1] = new A();
-    array[2][3][0] = new Object();
-    Object query = array[3][3][2];
+    array[2][1][0] = new Object();
+    Object query = array[1][2][1];
     QueryMethods.queryFor(query);
   }
 

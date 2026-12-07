@@ -14,14 +14,11 @@
  */
 package test.cases.statics;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
 
-@Disabled(
-    "After discovering the allocation site, the forward flow does not reach the query statement")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class StaticFieldAtEntryPointToClinitTest {
 

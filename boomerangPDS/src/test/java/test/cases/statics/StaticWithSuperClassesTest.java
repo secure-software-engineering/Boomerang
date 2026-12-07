@@ -14,13 +14,11 @@
  */
 package test.cases.statics;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
 
-@Disabled("Static fields are not handled correctly")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class StaticWithSuperClassesTest {
 
