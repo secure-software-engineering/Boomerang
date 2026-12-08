@@ -24,6 +24,7 @@ import boomerang.solver.Strategies;
 public class DefaultFlowFunctionFactory implements IFlowFunctionFactory {
 
   private final FlowFunctionOptions flowFunctionOptions;
+  private final LiveLocals liveLocals = new LiveLocals();
 
   public DefaultFlowFunctionFactory() {
     this(FlowFunctionOptions.DEFAULT());
@@ -38,7 +39,7 @@ public class DefaultFlowFunctionFactory implements IFlowFunctionFactory {
       FrameworkScope frameworkScope, BoomerangOptions options, ForwardBoomerangSolver<?> solver) {
     Strategies strategies = createStrategies(frameworkScope, options, solver);
 
-    return new DefaultForwardFlowFunction(strategies, flowFunctionOptions);
+    return new DefaultForwardFlowFunction(strategies, flowFunctionOptions, liveLocals);
   }
 
   @Override
