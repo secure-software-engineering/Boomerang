@@ -23,6 +23,11 @@ public class PathTrackingTarget {
       field = x;
     }
     if (x < 0) {}
-    field = x + 1;
+    field = increment(x);
+  }
+
+  // Soot's scope requires a call graph with at least one edge
+  private static int increment(int x) {
+    return x + 1;
   }
 }
