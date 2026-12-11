@@ -290,6 +290,9 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
         }
       }
     }
+    if (exitingFact.isStatic()) {
+      out.add(new Node<>(callSiteEdge, exitingFact.withNewMethod(callSite.getMethod())));
+    }
     for (Node<Edge, Val> xs : out) {
       addNormalCallFlow(new Node<>(callSiteEdge, exitingFact), xs);
       addNormalFieldFlow(new Node<>(exitStmt, exitingFact), xs);

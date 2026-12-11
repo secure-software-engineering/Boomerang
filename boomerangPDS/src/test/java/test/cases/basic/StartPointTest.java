@@ -14,16 +14,23 @@
  */
 package test.cases.basic;
 
+import boomerang.solver.Strategies;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
+import test.options.OptionAssertions;
+import test.options.OptionsTestInterceptor;
+import test.options.TestOptions;
 
 /** Where the analysis enters and leaves a method that has no identity statements. */
-@ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class StartPointTest {
 
+  private static boolean flag;
+  private static String field;
+
   @Test
+  @ExtendWith(BoomerangTestRunnerInterceptor.class)
   public void callIsTheFirstStatementOfAStaticMethod() {
     Object alias = delegate();
     QueryMethods.queryFor(alias);
@@ -37,5 +44,25 @@ public class StartPointTest {
 
   private static Object allocate() {
     return new BasicAlloc();
+  }
+
+  @Test
+  @ExtendWith(OptionsTestInterceptor.class)
+  @TestOptions(
+      expectedAllocSites = {"storedByCaller"},
+      staticFieldStrategy = Strategies.StaticFieldStrategy.FLOW_SENSITIVE)
+  public void loopHeadIsTheFirstStatementOfAStaticMethod() {
+    field = "storedByCaller";
+    String alias = loadAfterLoop();
+    OptionAssertions.queryFor(alias);
+  }
+
+  // the head of the loop is the first statement and has a predecessor, the end of the loop: the
+  // backward analysis has to leave the method there, too, to find the store in the caller
+  private static String loadAfterLoop() {
+    while (flag) {
+      flag = !flag;
+    }
+    return field;
   }
 }
