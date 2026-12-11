@@ -16,8 +16,8 @@ package boomerang.scope.opal
 
 import boomerang.scope.ControlFlowGraph
 import boomerang.scope.opal.tac.OpalMethod
+import boomerang.scope.test.ControlFlowGraphAssertions
 import boomerang.scope.test.MethodSignature
-import boomerang.scope.test.SyntheticNopAssertions
 import boomerang.scope.test.targets.ControlFlowGraphTarget
 import boomerang.scope.test.targets.StartPointTarget
 import org.junit.jupiter.api.Assertions
@@ -53,44 +53,34 @@ class OpalControlFlowGraphTest {
   }
 
   @Test
-  def entryNopIsTheOnlyStartPoint(): Unit = {
+  def firstStatementIsTheOnlyStartPoint(): Unit = {
     // the handler starts with the caught exception and is no start point
-    val entry = SyntheticNopAssertions.assertEntryNop(
-      cfgOf("methodWithHandler", integerType, java.util.List.of(integerType))
-    )
-    Assertions.assertTrue(entry.getNext.isIdentityStmt)
+    val cfg = cfgOf("methodWithHandler", integerType, java.util.List.of(integerType))
+    val start = ControlFlowGraphAssertions.assertSingleStartPoint(cfg)
+    Assertions.assertTrue(start.isIdentityStmt)
+    Assertions.assertTrue(cfg.getPredsOf(start).isEmpty)
   }
 
   @Test
-  def entryNopPrecedesACallAsFirstStatement(): Unit = {
-    val entry = SyntheticNopAssertions.assertEntryNop(cfgOf("delegate", integerType, java.util.List.of()))
-    Assertions.assertTrue(entry.getNext.containsInvokeExpr)
+  def callCanBeTheStartPoint(): Unit = {
+    val start = ControlFlowGraphAssertions.assertSingleStartPoint(cfgOf("delegate", integerType, java.util.List.of()))
+    Assertions.assertTrue(start.containsInvokeExpr)
   }
 
   @Test
-  def entryNopPrecedesALoopHead(): Unit = {
-    // the first statement is reached from the entry nop and from the back edge
-    Assertions.assertEquals(
-      2L,
-      SyntheticNopAssertions.countEdgesIntoFirstStatement(cfgOf("loopAtStart", voidType, java.util.List.of()))
-    )
+  def loopHeadCanBeTheStartPoint(): Unit = {
+    // the start point is entered on its entry edge and on the back edge
+    val cfg = cfgOf("loopAtStart", voidType, java.util.List.of())
+    val start = ControlFlowGraphAssertions.assertSingleStartPoint(cfg)
+    Assertions.assertEquals(1, cfg.getPredsOf(start).size())
   }
 
   @Test
-  def branchesOfAnIfStatementHaveEdgesOfTheirOwn(): Unit = {
-    // Opal's TAC has no if statement for emptyBranch, whose branches both lead to the return
-    SyntheticNopAssertions.assertBranchNops(cfgOf("emptyBranch", voidType, java.util.List.of(integerType)))
-    Assertions.assertTrue(
-      SyntheticNopAssertions.assertBranchNops(cfgOf("loopAtStart", voidType, java.util.List.of())) > 0
+  def incomingEdgesFollowThePredecessors(): Unit = {
+    ControlFlowGraphAssertions.assertIncomingEdges(
+      cfgOf("joinBeforeCall", integerType, java.util.List.of(integerType))
     )
-  }
-
-  @Test
-  def branchTargetHasASingleIncomingEdge(): Unit = {
-    // `flag = !flag` may compile to a second if statement
-    Assertions.assertTrue(
-      SyntheticNopAssertions.assertBranchNops(cfgOf("joinBeforeCall", integerType, java.util.List.of(integerType))) > 0
-    )
+    ControlFlowGraphAssertions.assertIncomingEdges(cfgOf("loopAtStart", voidType, java.util.List.of()))
   }
 
   private val voidType = VoidType.toJVMTypeName

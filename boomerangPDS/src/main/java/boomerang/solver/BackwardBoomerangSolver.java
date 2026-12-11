@@ -133,16 +133,8 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
   }
 
   private void byPassFlowAtCallSite(Method caller, Node<Edge, Val> curr) {
-    for (Statement returnSite :
-        curr.stmt()
-            .getStart()
-            .getMethod()
-            .getControlFlowGraph()
-            .getPredsOf(curr.stmt().getStart())) {
-
-      Collection<State> res =
-          flowFunction.callToReturnFlow(
-              curr.stmt(), new Edge(returnSite, curr.stmt().getStart()), curr.fact());
+    for (Edge returnEdge : caller.getControlFlowGraph().getIncomingEdges(curr.stmt().getStart())) {
+      Collection<State> res = flowFunction.callToReturnFlow(curr.stmt(), returnEdge, curr.fact());
       for (State s : res) {
         propagate(curr, s);
       }
@@ -161,16 +153,25 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
     if (notUsedInMethod(method, edge.getStart(), value)) {
       return;
     }
-    if (edge.getStart().containsInvokeExpr()
+    if (isExitEdge(edge)) {
+      returnFlow(method, node);
+    } else if (edge.getStart().containsInvokeExpr()
         && edge.getStart().uses(value)
         && INTERPROCEDURAL
         && checkSpecialInvoke(edge)) {
       callFlow(method, node, edge.getStart());
-    } else if (icfg.isExitStmt(edge.getStart())) {
-      returnFlow(method, node);
     } else {
       normalFlow(method, node);
     }
+  }
+
+  /**
+   * The backward analysis leaves a method on the entry edge of its start point, after it applied
+   * the start point itself.
+   */
+  @Override
+  protected boolean isExitEdge(Edge edge) {
+    return edge.getMethod().getControlFlowGraph().isEntryEdge(edge);
   }
 
   private boolean checkSpecialInvoke(Edge edge) {
@@ -190,10 +191,8 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
         propagateSparse(method, currNode, curr, value);
     } else */
     {
-      for (Statement pred :
-          curr.getStart().getMethod().getControlFlowGraph().getPredsOf(curr.getStart())) {
-        Collection<State> flow =
-            computeNormalFlow(method, curr, new Edge(pred, curr.getStart()), value);
+      for (Edge nextEdge : method.getControlFlowGraph().getIncomingEdges(curr.getStart())) {
+        Collection<State> flow = computeNormalFlow(method, curr, nextEdge, value);
         for (State s : flow) {
           options.getSparsificationStrategy().getCounter().countBackwardProgragation();
           propagate(currNode, s);
@@ -359,14 +358,10 @@ public abstract class BackwardBoomerangSolver<W extends Weight> extends Abstract
         return;
       }
       for (Statement calleeSp : icfg.getStartPointsOf(callee)) {
-        for (Statement predOfCall :
-            callSite.getMethod().getControlFlowGraph().getPredsOf(callSite)) {
+        for (Edge callSiteEdge :
+            callSite.getMethod().getControlFlowGraph().getIncomingEdges(callSite)) {
           Collection<? extends State> res =
-              computeCallFlow(
-                  new Edge(predOfCall, callSite),
-                  curr.fact(),
-                  callee,
-                  new Edge(calleeSp, calleeSp));
+              computeCallFlow(callSiteEdge, curr.fact(), callee, new Edge(calleeSp, calleeSp));
           for (State o : res) {
             BackwardBoomerangSolver.this.propagate(curr, o);
           }

@@ -38,7 +38,7 @@ public class JimpleControlFlowGraph extends AbstractControlFlowGraph {
 
     Unit first = body.getUnits().isEmpty() ? null : body.getUnits().getFirst();
     if (first != null) {
-      setEntry(statement(first));
+      addStartPoint(statement(first));
     }
     for (Unit head : graph.getHeads()) {
       // exception handlers ($e := @caughtexception) are heads of the graph, not of the method

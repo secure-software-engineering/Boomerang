@@ -158,10 +158,7 @@ public abstract class AbstractBoomerangSolver<W extends Weight>
     public void onWeightAdded(
         Transition<Edge, INode<Val>> t, W w, WeightedPAutomaton<Edge, INode<Val>, W> aut) {
       if (t.getLabel().equals(ControlFlowGraph.Edge.epsilon())) return;
-      if (icfg.isExitStmt(
-          (AbstractBoomerangSolver.this instanceof ForwardBoomerangSolver
-              ? t.getLabel().getTarget()
-              : t.getLabel().getStart()))) {
+      if (isExitEdge(t.getLabel())) {
         Statement exitStmt = t.getLabel().getTarget();
         Method callee = exitStmt.getMethod();
         callAutomaton.registerListener(
@@ -294,6 +291,9 @@ public abstract class AbstractBoomerangSolver<W extends Weight>
     statementValWeightTableVersion = version;
     return statementValWeightTable;
   }
+
+  /** Whether a fact on the edge is about to leave the method. */
+  protected abstract boolean isExitEdge(Edge edge);
 
   protected void addPotentialUnbalancedFlow(
       Method callee, Transition<ControlFlowGraph.Edge, INode<Val>> trans, W weight) {

@@ -43,11 +43,6 @@ public class StartPointTarget {
     }
   }
 
-  /** Both branches of the if statement lead to the return statement. */
-  public static void emptyBranch(int x) {
-    if (x > 0) {}
-  }
-
   /** The call is reached from the if statement and from the end of the then branch. */
   public static int joinBeforeCall(int x) {
     if (x > 0) {

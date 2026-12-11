@@ -33,7 +33,7 @@ public class JimpleUpControlFlowGraph extends AbstractControlFlowGraph {
   protected void buildGraph() {
     Stmt first = graph.getStartingStmt();
     if (first != null) {
-      setEntry(statement(first));
+      addStartPoint(statement(first));
     }
     for (Stmt head : graph.getEntrypoints()) {
       // exception handlers ($e := @caughtexception) are entry points of the graph, not of the

@@ -29,8 +29,8 @@ public class StartPointTest {
     QueryMethods.queryFor(alias);
   }
 
-  // the call is the first statement: the backward analysis enters allocate() only on the edge
-  // from the call's predecessor, which the entry nop provides
+  // the call is the first statement and has no predecessor: the backward analysis enters
+  // allocate() only on the entry edge of the call
   private static Object delegate() {
     return allocate();
   }

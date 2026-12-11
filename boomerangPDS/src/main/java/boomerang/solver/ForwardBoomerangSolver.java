@@ -415,13 +415,18 @@ public abstract class ForwardBoomerangSolver<W extends Weight> extends AbstractB
     if (dataFlowScope.isExcluded(method)) {
       return;
     }
-    if (icfg.isExitStmt(curr.getTarget())) {
+    if (isExitEdge(curr)) {
       returnFlow(method, node);
       return;
     }
     ((StaticCFG) cfg).setCurrentVal(value);
     cfg.addSuccsOfListener(
         new ForwardSolverSuccessorListener(curr, query, value, method, node, LOGGER, this));
+  }
+
+  @Override
+  protected boolean isExitEdge(Edge edge) {
+    return icfg.isExitStmt(edge.getTarget());
   }
 
   public BoomerangOptions getOptions() {

@@ -17,13 +17,12 @@ package boomerang.scope.sootup;
 import boomerang.scope.ControlFlowGraph;
 import boomerang.scope.Field;
 import boomerang.scope.Statement;
-import boomerang.scope.SyntheticNopStatement;
 import boomerang.scope.Type;
 import boomerang.scope.Val;
 import boomerang.scope.sootup.jimple.JimpleUpMethod;
 import boomerang.scope.sootup.jimple.JimpleUpPhantomMethod;
 import boomerang.scope.sootup.jimple.JimpleUpWrappedClass;
-import boomerang.scope.test.SyntheticNopAssertions;
+import boomerang.scope.test.ControlFlowGraphAssertions;
 import boomerang.scope.test.targets.ScopeTarget;
 import boomerang.scope.test.targets.StartPointTarget;
 import java.util.List;
@@ -73,9 +72,6 @@ public class SootUpScopeTest {
     boolean checkedVal = false;
 
     for (Statement statement : jimpleMethod.getStatements()) {
-      if (statement instanceof SyntheticNopStatement) {
-        continue;
-      }
       // Test statement factory and converter
       Stmt sootStmt = SootUpScopeConverter.extractSootUpStatement(statement);
       Statement newStmt = SootUpScopeConverter.createJimpleUpStatement(sootStmt, jimpleMethod);
@@ -118,44 +114,33 @@ public class SootUpScopeTest {
   }
 
   @Test
-  public void entryNopIsTheOnlyStartPoint() {
+  public void firstStatementIsTheOnlyStartPoint() {
     // the handler starts with $e := @caughtexception and is no start point
-    SyntheticNopStatement entry =
-        SyntheticNopAssertions.assertEntryNop(cfgOf("methodWithHandler", "int", List.of("int")));
-    Assertions.assertTrue(entry.getNext().isIdentityStmt());
+    ControlFlowGraph cfg = cfgOf("methodWithHandler", "int", List.of("int"));
+    Statement start = ControlFlowGraphAssertions.assertSingleStartPoint(cfg);
+    Assertions.assertTrue(start.isIdentityStmt());
+    Assertions.assertTrue(cfg.getPredsOf(start).isEmpty());
   }
 
   @Test
-  public void entryNopPrecedesACallAsFirstStatement() {
-    SyntheticNopStatement entry =
-        SyntheticNopAssertions.assertEntryNop(cfgOf("delegate", "int", List.of()));
-    Assertions.assertTrue(entry.getNext().containsInvokeExpr());
+  public void callCanBeTheStartPoint() {
+    Statement start =
+        ControlFlowGraphAssertions.assertSingleStartPoint(cfgOf("delegate", "int", List.of()));
+    Assertions.assertTrue(start.containsInvokeExpr());
   }
 
   @Test
-  public void entryNopPrecedesALoopHead() {
-    // the first statement is reached from the entry nop and from the back edge
-    Assertions.assertEquals(
-        2,
-        SyntheticNopAssertions.countEdgesIntoFirstStatement(
-            cfgOf("loopAtStart", "void", List.of())));
+  public void loopHeadCanBeTheStartPoint() {
+    // the start point is entered on its entry edge and on the back edge
+    ControlFlowGraph cfg = cfgOf("loopAtStart", "void", List.of());
+    Statement start = ControlFlowGraphAssertions.assertSingleStartPoint(cfg);
+    Assertions.assertEquals(1, cfg.getPredsOf(start).size());
   }
 
   @Test
-  public void branchesOfAnIfStatementHaveEdgesOfTheirOwn() {
-    // both branches lead to the return statement
-    Assertions.assertEquals(
-        1, SyntheticNopAssertions.assertBranchNops(cfgOf("emptyBranch", "void", List.of("int"))));
-    Assertions.assertTrue(
-        SyntheticNopAssertions.assertBranchNops(cfgOf("loopAtStart", "void", List.of())) > 0);
-  }
-
-  @Test
-  public void branchTargetHasASingleIncomingEdge() {
-    // `flag = !flag` may compile to a second if statement
-    Assertions.assertTrue(
-        SyntheticNopAssertions.assertBranchNops(cfgOf("joinBeforeCall", "int", List.of("int")))
-            > 0);
+  public void incomingEdgesFollowThePredecessors() {
+    ControlFlowGraphAssertions.assertIncomingEdges(cfgOf("joinBeforeCall", "int", List.of("int")));
+    ControlFlowGraphAssertions.assertIncomingEdges(cfgOf("loopAtStart", "void", List.of()));
   }
 
   private static ControlFlowGraph cfgOf(String name, String returnType, List<String> params) {

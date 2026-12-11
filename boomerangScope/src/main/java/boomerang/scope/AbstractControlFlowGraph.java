@@ -24,24 +24,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A control flow graph that adds the {@link SyntheticNopStatement}s the solvers need to the graph
- * of the underlying IR, so that a frontend does not have to change its bodies for Boomerang.
- *
- * <p>A subclass reports its graph in {@link #buildGraph()}. The graph then gets
- *
- * <ul>
- *   <li>an {@link SyntheticNopStatement.Kind#ENTRY} nop as the start point of the method, followed
- *       by the statement reported with {@link #setEntry(Statement)},
- *   <li>a {@link SyntheticNopStatement.Kind#TARGET} nop in front of each statement an if statement
- *       leads to, which all edges into that statement go through, and
- *   <li>a {@link SyntheticNopStatement.Kind#BRANCH} nop on the second branch of an if statement
- *       whose branches lead to the same statement.
- * </ul>
+ * A control flow graph that a frontend fills once, on first access, with the graph of its IR by
+ * implementing {@link #buildGraph()}.
  */
 public abstract class AbstractControlFlowGraph implements ControlFlowGraph {
 
   private boolean built = false;
-  private Statement entry;
   private final List<Statement> statements = new ArrayList<>();
   private final Set<Statement> startPoints = new LinkedHashSet<>();
   private final Set<Statement> endPoints = new LinkedHashSet<>();
@@ -50,8 +38,8 @@ public abstract class AbstractControlFlowGraph implements ControlFlowGraph {
 
   /**
    * Reports the graph of the underlying IR with {@link #addStatement(Statement)}, {@link
-   * #addEdge(Statement, Statement)}, {@link #setEntry(Statement)}, {@link
-   * #addStartPoint(Statement)} and {@link #addEndPoint(Statement)}.
+   * #addEdge(Statement, Statement)}, {@link #addStartPoint(Statement)} and {@link
+   * #addEndPoint(Statement)}.
    */
   protected abstract void buildGraph();
 
@@ -66,15 +54,10 @@ public abstract class AbstractControlFlowGraph implements ControlFlowGraph {
     predecessors.computeIfAbsent(to, k -> new LinkedHashSet<>()).add(from);
   }
 
-  /** Sets the first statement of the method, which the entry nop leads to. */
-  protected final void setEntry(Statement first) {
-    entry = first;
-  }
-
   /**
-   * Adds a start point besides the entry nop, e.g. a statement no other statement reaches. The
-   * first statement of an exception handler is not one: it is a head of the graph, but the method
-   * is not entered there.
+   * Adds a statement the method is entered at. This is the first statement of the body, which may
+   * have predecessors if it is the head of a loop, but not the first statement of an exception
+   * handler: it is a head of the graph, but the method is not entered there.
    */
   protected final void addStartPoint(Statement statement) {
     startPoints.add(statement);
@@ -90,73 +73,6 @@ public abstract class AbstractControlFlowGraph implements ControlFlowGraph {
     }
     built = true;
     buildGraph();
-
-    List<Statement> irStatements = new ArrayList<>(statements);
-    statements.clear();
-    Set<Statement> irStartPoints = new LinkedHashSet<>(startPoints);
-    startPoints.clear();
-
-    // the statements the if statements lead to, in the order of the body
-    Set<Statement> branchTargets = new LinkedHashSet<>();
-    List<Statement> collapsedIfs = new ArrayList<>();
-    for (Statement statement : irStatements) {
-      if (statement.isIfStmt()) {
-        Set<Statement> targets = successors.getOrDefault(statement, Set.of());
-        branchTargets.addAll(targets);
-        if (targets.size() == 1) {
-          collapsedIfs.add(statement);
-        }
-      }
-    }
-
-    Map<Statement, SyntheticNopStatement> targetNops = new LinkedHashMap<>();
-    for (Statement target : branchTargets) {
-      targetNops.put(target, precede(target));
-    }
-    Map<Statement, SyntheticNopStatement> branchNops = new LinkedHashMap<>();
-    for (Statement ifStatement : collapsedIfs) {
-      // both branches lead to the target nop: give the second one an edge of its own
-      Statement targetNop = successors.get(ifStatement).iterator().next();
-      SyntheticNopStatement branchNop = SyntheticNopStatement.branch(ifStatement, targetNop);
-      addEdge(ifStatement, branchNop);
-      addEdge(branchNop, targetNop);
-      branchNops.put(ifStatement, branchNop);
-    }
-
-    if (entry != null) {
-      // a loop head as first statement is reached through its target nop
-      Statement first = targetNops.containsKey(entry) ? targetNops.get(entry) : entry;
-      SyntheticNopStatement entryNop = SyntheticNopStatement.entry(entry.getMethod(), first);
-      statements.add(entryNop);
-      startPoints.add(entryNop);
-      addEdge(entryNop, first);
-    }
-    irStartPoints.remove(entry);
-    startPoints.addAll(irStartPoints);
-
-    for (Statement statement : irStatements) {
-      SyntheticNopStatement targetNop = targetNops.get(statement);
-      if (targetNop != null) {
-        statements.add(targetNop);
-      }
-      statements.add(statement);
-      SyntheticNopStatement branchNop = branchNops.get(statement);
-      if (branchNop != null) {
-        statements.add(branchNop);
-      }
-    }
-  }
-
-  /** Routes every edge into {@code target} through a new target nop, and returns the nop. */
-  private SyntheticNopStatement precede(Statement target) {
-    SyntheticNopStatement nop = SyntheticNopStatement.target(target);
-    for (Statement pred : new ArrayList<>(predecessors.getOrDefault(target, Set.of()))) {
-      successors.get(pred).remove(target);
-      addEdge(pred, nop);
-    }
-    predecessors.remove(target);
-    addEdge(nop, target);
-    return nop;
   }
 
   @Override

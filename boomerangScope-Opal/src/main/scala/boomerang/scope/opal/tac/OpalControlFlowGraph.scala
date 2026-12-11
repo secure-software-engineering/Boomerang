@@ -29,7 +29,7 @@ class OpalControlFlowGraph(method: OpalMethod) extends AbstractControlFlowGraph 
 
     // Besides the first statement, the heads are the first statements of exception handlers,
     // which are heads of the graph, but not of the method
-    graph.statements.find(graph.heads.contains).foreach(first => setEntry(new OpalStatement(first, method)))
+    graph.statements.find(graph.heads.contains).foreach(first => addStartPoint(new OpalStatement(first, method)))
 
     graph.tails.foreach(stmt => addEndPoint(new OpalStatement(stmt, method)))
 
