@@ -14,107 +14,98 @@
  */
 package wpds.impl;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import de.fraunhofer.iem.Location;
 import de.fraunhofer.iem.wildcard.Wildcard;
+import java.util.ArrayList;
 import java.util.LinkedList;
-import java.util.List;
 import wpds.interfaces.IPushdownSystem;
 import wpds.interfaces.State;
 
+/**
+ * Weighted pre* saturation (Schwoon, "Model-Checking Pushdown Systems", 2002; Reps et al.,
+ * "Weighted pushdown systems and their application to interprocedural dataflow analysis", 2005).
+ * Adds transitions to the initial automaton until it accepts all configurations that can reach a
+ * configuration accepted by the initial automaton. The weight of a transition combines the weights
+ * of all rule sequences that derive it.
+ */
 public class PreStar<N extends Location, D extends State, W extends Weight> {
-  private LinkedList<Transition<N, D>> worklist = Lists.newLinkedList();
+  private final LinkedList<Transition<N, D>> worklist = new LinkedList<>();
   private IPushdownSystem<N, D, W> pds;
   private WeightedPAutomaton<N, D, W> fa;
 
   public WeightedPAutomaton<N, D, W> prestar(
       IPushdownSystem<N, D, W> pds, WeightedPAutomaton<N, D, W> initialAutomaton) {
     this.pds = pds;
-    worklist = Lists.newLinkedList(initialAutomaton.getTransitions());
-    fa = initialAutomaton;
+    this.fa = initialAutomaton;
+    worklist.clear();
+    worklist.addAll(fa.getTransitions());
 
-    for (Transition<N, D> trans : Sets.newHashSet(fa.getTransitions())) {
-      W one = fa.getOne();
-      fa.addWeightForTransition(trans, one);
-    }
+    // <p, l> -> <p', eps> adds (p, l, p')
     for (PopRule<N, D, W> r : pds.getPopRules()) {
-      update(
-          new Transition<N, D>(r.getS1(), r.getL1(), r.getS2()),
-          r.getWeight(),
-          Lists.newLinkedList());
+      update(new Transition<>(r.getS1(), r.getL1(), r.getS2()), r.getWeight());
     }
 
     while (!worklist.isEmpty()) {
       Transition<N, D> t = worklist.removeFirst();
+      W weight = fa.getWeightFor(t);
 
+      // <p1, l1> -> <p, l> and (p, l, q) add (p1, l1, q)
       for (NormalRule<N, D, W> r : pds.getNormalRulesEnding(t.getStart(), t.getLabel())) {
-        // Normal rules
-        LinkedList<Transition<N, D>> previous = Lists.newLinkedList();
-        previous.add(t);
-        update(new Transition<N, D>(r.getS1(), r.getL1(), t.getTarget()), r.getWeight(), previous);
+        update(
+            new Transition<>(r.getS1(), r.getL1(), t.getTarget()), extend(r.getWeight(), weight));
       }
+
+      // <p1, l1> -> <p, l l2>, (p, l, q) and (q, l2, q') add (p1, l1, q'); t is (p, l, q)
       for (PushRule<N, D, W> r : pds.getPushRulesEnding(t.getStart(), t.getLabel())) {
-        // Push rules
-        for (Transition<N, D> tdash : Sets.newHashSet(fa.getTransitions())) {
-          if (tdash.getLabel().equals(r.getCallSite())) {
-            LinkedList<Transition<N, D>> previous = Lists.newLinkedList();
-            previous.add(t);
-            previous.add(tdash);
-            update(
-                new Transition<N, D>(r.getS1(), r.getL1(), tdash.getTarget()),
-                r.getWeight(),
-                previous);
-          } else if (r.getCallSite() instanceof Wildcard) {
-            LinkedList<Transition<N, D>> previous = Lists.newLinkedList();
-            previous.add(t);
-            previous.add(tdash);
-            update(
-                new Transition<N, D>(r.getS1(), tdash.getLabel(), tdash.getTarget()),
-                r.getWeight(),
-                previous);
+        for (Transition<N, D> callSiteTrans : new ArrayList<>(fa.getTransitions())) {
+          if (!callSiteTrans.getStart().equals(t.getTarget())
+              || !matchesCallSite(r, callSiteTrans.getLabel())) {
+            continue;
           }
+          update(
+              new Transition<>(
+                  r.getS1(), labelOf(r, callSiteTrans.getLabel()), callSiteTrans.getTarget()),
+              extend(extend(r.getWeight(), weight), fa.getWeightFor(callSiteTrans)));
         }
       }
 
+      // Same rule shape, but t is (q, l2, q')
       for (PushRule<N, D, W> r : pds.getPushRules()) {
-        if (!(r.getCallSite() instanceof Wildcard) && !r.getCallSite().equals(t.getLabel())) {
+        if (!matchesCallSite(r, t.getLabel())) {
           continue;
         }
-        Transition<N, D> tdash = new Transition<N, D>(r.getS2(), r.getL2(), t.getTarget());
-        if (!fa.getTransitions().contains(tdash)) {
+        W topWeight = fa.getWeightFor(new Transition<>(r.getS2(), r.getL2(), t.getStart()));
+        if (topWeight == null) {
           continue;
         }
-        LinkedList<Transition<N, D>> previous = Lists.newLinkedList();
-        previous.add(tdash);
-        previous.add(t);
-        N label = ((r.getCallSite() instanceof Wildcard) ? t.getLabel() : r.getL1());
-        update(new Transition<N, D>(r.getS1(), label, t.getTarget()), r.getWeight(), previous);
+        update(
+            new Transition<>(r.getS1(), labelOf(r, t.getLabel()), t.getTarget()),
+            extend(extend(r.getWeight(), topWeight), weight));
       }
     }
 
     return fa;
   }
 
-  private void update(Transition<N, D> trans, W weight, List<Transition<N, D>> previous) {
-    if (trans.getLabel() instanceof Wildcard) throw new RuntimeException("INVALID TRANSITION");
-    fa.addTransition(trans);
-    W lt = getOrCreateWeight(trans);
-    W fr = weight;
-    for (Transition<N, D> prev : previous) {
-      fr = (W) fr.extendWith(getOrCreateWeight(prev));
-    }
-    W newLt = (W) lt.combineWith(fr);
-    fa.addWeightForTransition(trans, newLt);
-    if (!lt.equals(newLt)) {
-      worklist.add(trans);
-    }
+  private boolean matchesCallSite(PushRule<N, D, W> r, N label) {
+    return r.getCallSite() instanceof Wildcard || r.getCallSite().equals(label);
   }
 
-  private W getOrCreateWeight(Transition<N, D> trans) {
-    W w = fa.getWeightFor(trans);
-    return w;
+  private N labelOf(PushRule<N, D, W> r, N callSiteLabel) {
+    return r.getCallSite() instanceof Wildcard ? callSiteLabel : r.getL1();
+  }
 
-    // z.setRange(trans.getLabel(), trans.getLabel());
+  @SuppressWarnings("unchecked")
+  private W extend(W first, W second) {
+    return (W) first.extendWith(second);
+  }
+
+  private void update(Transition<N, D> trans, W weight) {
+    if (trans.getLabel() instanceof Wildcard) {
+      throw new RuntimeException("INVALID TRANSITION");
+    }
+    if (fa.addWeightForTransition(trans, weight)) {
+      worklist.add(trans);
+    }
   }
 }

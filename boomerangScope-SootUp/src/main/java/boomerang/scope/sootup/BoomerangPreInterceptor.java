@@ -17,6 +17,7 @@ package boomerang.scope.sootup;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
+import sootup.core.graph.MutableControlFlowGraph;
 import sootup.core.jimple.Jimple;
 import sootup.core.jimple.basic.*;
 import sootup.core.jimple.common.Immediate;
@@ -28,6 +29,7 @@ import sootup.core.jimple.common.constant.Constant;
 import sootup.core.jimple.common.constant.NullConstant;
 import sootup.core.jimple.common.expr.AbstractInstanceInvokeExpr;
 import sootup.core.jimple.common.expr.AbstractInvokeExpr;
+import sootup.core.jimple.common.expr.JCastExpr;
 import sootup.core.jimple.common.expr.JDynamicInvokeExpr;
 import sootup.core.jimple.common.expr.JStaticInvokeExpr;
 import sootup.core.jimple.common.ref.JArrayRef;
@@ -49,6 +51,7 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
   private static final String CONSTRUCTOR = "<init>";
   private static final String LABEL = "varReplacer";
+  private static final String ARTIFICIAL_CAST_LOCAL = "#";
   private int replaceCounter = 0;
 
   public BoomerangPreInterceptor() {
@@ -61,6 +64,8 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
 
   @Override
   public void interceptBody(Body.@NonNull BodyBuilder bodyBuilder, @NonNull View view) {
+    inlineArtificialCasts(bodyBuilder);
+
     if (bodyBuilder.getMethodSignature().getName().equals(CONSTRUCTOR)) {
       addNullifiedFields(bodyBuilder, view);
     }
@@ -68,6 +73,90 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
     if (transformConstantsSettings) {
       transformConstantsAtFieldWrites(bodyBuilder);
     }
+  }
+
+  /**
+   * SootUp's TypeAssigner inserts a cast {@code #x_T = (T) x} before a statement whenever its class
+   * hierarchy cannot prove that the type of {@code x} is a subtype of {@code T}, e.g. because a
+   * class is not in the view ({@code HashMap} for an interface call {@code x.put(..)} on {@code
+   * Map}). The bytecode has no such cast, and the copy hides the base local from the analysis: the
+   * map model of Boomerang matches the base of a {@code Map.put} against the propagated fact.
+   * Use {@code x} directly again and remove the cast.
+   *
+   * <p>CastCounter reuses one temp for all casts of the same operand to the same type, so a temp
+   * is only inlined if each of its definitions is such a cast and each of its uses is in the
+   * statement directly after one of them.
+   */
+  private void inlineArtificialCasts(Body.BodyBuilder body) {
+    MutableControlFlowGraph graph = body.getControlFlowGraph();
+    Map<Local, Map<Stmt, Stmt>> castsByTemp = new LinkedHashMap<>();
+    Set<Local> rejected = new HashSet<>();
+    for (Stmt stmt : graph.getNodes()) {
+      Optional<LValue> def = stmt.getDef();
+      if (def.isEmpty()
+          || !(def.get() instanceof Local)
+          // CastCounter names its locals #<operand>_<type>; bytecode locals cannot contain '#'
+          || !((Local) def.get()).getName().startsWith(ARTIFICIAL_CAST_LOCAL)) {
+        continue;
+      }
+      Local temp = (Local) def.get();
+      Stmt user = castUser(graph, stmt, temp);
+      if (user == null) {
+        rejected.add(temp);
+      } else {
+        castsByTemp.computeIfAbsent(temp, t -> new LinkedHashMap<>()).put(stmt, user);
+      }
+    }
+    castsByTemp.keySet().removeAll(rejected);
+    for (Stmt stmt : graph.getNodes()) {
+      for (Value use : stmt.getUses()) {
+        Map<Stmt, Stmt> casts = castsByTemp.get(use);
+        if (casts != null && !casts.containsValue(stmt) && !casts.containsKey(stmt)) {
+          castsByTemp.remove(use);
+        }
+      }
+    }
+
+    Set<Local> removedLocals = new HashSet<>();
+    for (Map.Entry<Local, Map<Stmt, Stmt>> entry : castsByTemp.entrySet()) {
+      Local temp = entry.getKey();
+      for (Map.Entry<Stmt, Stmt> cast : entry.getValue().entrySet()) {
+        Immediate op = ((JCastExpr) ((JAssignStmt) cast.getKey()).getRightOp()).getOp();
+        graph.replaceNode(cast.getValue(), cast.getValue().withNewUse(temp, op));
+        graph.removeNode(cast.getKey(), true);
+      }
+      removedLocals.add(temp);
+    }
+    if (!removedLocals.isEmpty()) {
+      Set<Local> locals = new LinkedHashSet<>(body.getLocals());
+      locals.removeAll(removedLocals);
+      body.setLocals(locals);
+    }
+  }
+
+  /**
+   * The statement that uses the temp of an artificial cast {@code temp = (T) x}: CastCounter
+   * inserts the cast directly before it.
+   *
+   * @return the user, or null if the definition is not such a cast
+   */
+  private static Stmt castUser(MutableControlFlowGraph graph, Stmt stmt, Local temp) {
+    if (!(stmt instanceof JAssignStmt)
+        || !(((JAssignStmt) stmt).getRightOp() instanceof JCastExpr)
+        || !(((JCastExpr) ((JAssignStmt) stmt).getRightOp()).getOp() instanceof Local)) {
+      return null;
+    }
+    List<Stmt> succs = graph.successors(stmt);
+    if (succs.size() != 1) {
+      return null;
+    }
+    Stmt user = succs.get(0);
+    if (graph.predecessors(user).size() != 1
+        || user.getDef().filter(temp::equals).isPresent()
+        || !user.getUses().contains(temp)) {
+      return null;
+    }
+    return user;
   }
 
   private void transformConstantsAtFieldWrites(Body.BodyBuilder body) {

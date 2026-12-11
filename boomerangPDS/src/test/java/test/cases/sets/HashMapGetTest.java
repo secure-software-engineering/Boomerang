@@ -16,15 +16,21 @@ package test.cases.sets;
 
 import java.util.HashMap;
 import java.util.Map;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
+import test.core.TestConfig;
 import test.core.selfrunning.AllocatedObject;
 
-@Disabled("Does not terminate")
 @ExtendWith(BoomerangTestRunnerInterceptor.class)
+@TestConfig(
+    includedClasses = {
+      "java.util.Map",
+      "java.util.AbstractMap",
+      "java.util.HashMap",
+      "java.util.HashMap$Node"
+    })
 public class HashMapGetTest {
 
   @Test

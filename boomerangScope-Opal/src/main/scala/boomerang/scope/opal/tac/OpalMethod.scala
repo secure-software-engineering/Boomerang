@@ -19,7 +19,9 @@ import boomerang.scope.opal.transformation.BoomerangTACode
 import boomerang.scope.opal.transformation.TacBodyBuilder
 import java.util
 import java.util.Objects
+import java.util.concurrent.ConcurrentHashMap
 import org.opalj.br.analyses.Project
+import org.opalj.br.analyses.ProjectInformationKey
 
 class OpalMethod private (
     val delegate: org.opalj.br.Method,
@@ -139,9 +141,32 @@ class OpalMethod private (
 
 object OpalMethod {
 
-  def of(delegate: org.opalj.br.Method, project: Project[_]): OpalMethod =
-    new OpalMethod(delegate, TacBodyBuilder(project, delegate), project)
+  /**
+   * The methods created so far, per project. Building a method's TAC is expensive, and the
+   * on-the-fly call graph looks up the methods of a class for every call site it resolves.
+   * Keeping the cache in the project lets it go away with the project.
+   */
+  private object OpalMethodCacheKey
+      extends ProjectInformationKey[ConcurrentHashMap[org.opalj.br.Method, OpalMethod], Nothing] {
 
-  def of(delegate: org.opalj.br.Method, tac: BoomerangTACode, project: Project[_]): OpalMethod =
-    new OpalMethod(delegate, tac, project)
+    override def requirements(
+        project: Project[_]
+    ): Seq[ProjectInformationKey[Nothing, Nothing]] = Nil
+
+    override def compute(project: Project[_]): ConcurrentHashMap[org.opalj.br.Method, OpalMethod] =
+      new ConcurrentHashMap()
+  }
+
+  def of(delegate: org.opalj.br.Method, project: Project[_]): OpalMethod = {
+    val cache = project.get(OpalMethodCacheKey)
+    val cached = cache.get(delegate)
+    if (cached != null) {
+      return cached
+    }
+
+    // No computeIfAbsent: building the TAC must not run while the map is locked
+    val method = new OpalMethod(delegate, TacBodyBuilder(project, delegate), project)
+    val previous = cache.putIfAbsent(delegate, method)
+    if (previous != null) previous else method
+  }
 }

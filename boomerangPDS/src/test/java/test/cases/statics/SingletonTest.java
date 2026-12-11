@@ -14,13 +14,14 @@
  */
 package test.cases.statics;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import test.core.BoomerangTestRunnerInterceptor;
 import test.core.QueryMethods;
 
+@ExtendWith(BoomerangTestRunnerInterceptor.class)
 public class SingletonTest {
 
-  @Disabled("Static fields are not handled correctly")
   @Test
   public void doubleSingleton() {
     StaticsAlloc singleton = i();
@@ -35,7 +36,6 @@ public class SingletonTest {
     QueryMethods.queryFor(alias);
   }
 
-  @Disabled("Static fields are not handled correctly")
   @Test
   public void singletonDirect() {
     StaticsAlloc singleton = alloc;
@@ -54,7 +54,6 @@ public class SingletonTest {
     void reset();
   }
 
-  private static StaticsAlloc alloc;
   private static final GlobalObjectGetter objectGetter =
       new GlobalObjectGetter() {
 
@@ -68,4 +67,6 @@ public class SingletonTest {
           instance = new StaticsAlloc();
         }
       };
+
+  private static final StaticsAlloc alloc = objectGetter.getG();
 }

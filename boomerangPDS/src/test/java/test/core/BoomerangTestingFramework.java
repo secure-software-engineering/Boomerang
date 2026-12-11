@@ -28,6 +28,8 @@ import boomerang.scope.DataFlowScope;
 import boomerang.scope.Field;
 import boomerang.scope.FrameworkScope;
 import boomerang.scope.InvokeExpr;
+import boomerang.scope.Method;
+import boomerang.scope.Statement;
 import boomerang.scope.Val;
 import boomerang.scope.fields.EmptyField;
 import boomerang.solver.ForwardBoomerangSolver;
@@ -40,6 +42,7 @@ import com.google.common.collect.Lists;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -134,10 +137,10 @@ public class BoomerangTestingFramework extends TestingFramework {
     queryForCallSites = queryDetector.computeSeeds();
 
     if (queryDetector.integerQueries) {
-      PreAnalysis an = new PreAnalysis(frameworkScope, new IntegerAllocationSiteOf());
-      expectedAllocationSites = an.computeSeeds();
-      if (expectedAllocationSites.isEmpty() && !ignoreAllocSites) {
-        Assertions.fail("Did not find any allocation sites. Nothing is tested");
+      // Integer queries are checked against the values in the query's string argument
+      expectedAllocationSites = Collections.emptySet();
+      if (queryForCallSites.isEmpty()) {
+        Assertions.fail("Did not find any integer query. Nothing is tested");
       }
     } else {
       PreAnalysis an =
@@ -259,15 +262,15 @@ public class BoomerangTestingFramework extends TestingFramework {
     if (queryForCallSites.size() > 1) throw new RuntimeException("Not implemented");
     for (Query q : queryForCallSites) {
       ControlFlowGraph.Edge stmt = q.cfgEdge();
-      InvokeExpr ie = stmt.getStart().getInvokeExpr();
+      InvokeExpr ie = stmt.getTarget().getInvokeExpr();
       Val arg = ie.getArg(1);
-      Collection<String> expectedResults = parse(arg);
+      Collection<String> expectedResults = parse(resolveStringConstant(stmt.getMethod(), arg));
       LOGGER.info("Expected results: {}", String.join("\n - ", expectedResults));
       boolean imprecise = false;
       for (Node<ControlFlowGraph.Edge, Val> v : backwardResults) {
         if (v.fact() instanceof AllocVal) {
           AllocVal allocVal = (AllocVal) v.fact();
-          boolean remove = expectedResults.remove(allocVal.toString());
+          boolean remove = expectedResults.remove(constantValue(allocVal.getAllocVal()));
           if (!remove) imprecise = true;
         } else {
           imprecise = true;
@@ -280,6 +283,29 @@ public class BoomerangTestingFramework extends TestingFramework {
         imprecisionErrors.add(new Error(analysis + " Imprecise results!"));
       }
     }
+  }
+
+  /** Opal passes string constants through a local variable that is defined once. */
+  private static Val resolveStringConstant(Method method, Val arg) {
+    if (arg.isStringConstant()) {
+      return arg;
+    }
+    for (Statement s : method.getStatements()) {
+      if (s.isAssignStmt() && s.getLeftOp().equals(arg) && s.getRightOp().isStringConstant()) {
+        return s.getRightOp();
+      }
+    }
+    return arg;
+  }
+
+  private static String constantValue(Val val) {
+    if (val.isIntConstant()) {
+      return String.valueOf(val.getIntValue());
+    }
+    if (val.isLongConstant()) {
+      return val.getLongValue() + "L";
+    }
+    return val.toString();
   }
 
   private ArrayList<String> parse(Val arg) {
