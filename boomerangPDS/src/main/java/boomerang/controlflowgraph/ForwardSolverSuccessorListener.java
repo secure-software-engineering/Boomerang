@@ -17,6 +17,7 @@ package boomerang.controlflowgraph;
 import boomerang.ForwardQuery;
 import boomerang.scope.ControlFlowGraph;
 import boomerang.scope.Method;
+import boomerang.scope.ParameterEntryVal;
 import boomerang.scope.Statement;
 import boomerang.scope.Val;
 import boomerang.solver.ForwardBoomerangSolver;
@@ -69,7 +70,9 @@ public class ForwardSolverSuccessorListener extends SuccessorListener {
       return;
     }
 
-    if (!method.getLocals().contains(value) && !value.isStatic()) {
+    // A parameter's entry value is no local, but is tracked through its method
+    boolean entryValueOfMethod = value instanceof ParameterEntryVal && value.m().equals(method);
+    if (!method.getLocals().contains(value) && !value.isStatic() && !entryValueOfMethod) {
       return;
     }
     if (curr.getTarget().containsInvokeExpr()

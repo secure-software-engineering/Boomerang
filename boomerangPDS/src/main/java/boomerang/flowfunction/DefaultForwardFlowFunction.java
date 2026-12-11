@@ -21,6 +21,7 @@ import boomerang.scope.IArrayRef;
 import boomerang.scope.IInstanceFieldRef;
 import boomerang.scope.InvokeExpr;
 import boomerang.scope.Method;
+import boomerang.scope.ParameterEntryVal;
 import boomerang.scope.Statement;
 import boomerang.scope.StaticFieldVal;
 import boomerang.scope.Val;
@@ -74,6 +75,9 @@ public class DefaultForwardFlowFunction implements IForwardFlowFunction {
         out.add(value);
       }
     }
+    if (value instanceof ParameterEntryVal && value.m().equals(method)) {
+      out.add(value);
+    }
     if (value.isStatic()) {
       out.add(value);
     }
@@ -100,6 +104,10 @@ public class DefaultForwardFlowFunction implements IForwardFlowFunction {
     for (Val arg : invokeExpr.getArgs()) {
       if (arg.equals(fact) && parameterLocals.size() > i) {
         out.add(parameterLocals.get(i));
+        // The local may not hold the passed object at the exit: track the object itself, too
+        if (callee.isParameterReassigned(i)) {
+          out.add(new ParameterEntryVal(callee, i));
+        }
       }
       i++;
     }
@@ -205,7 +213,8 @@ public class DefaultForwardFlowFunction implements IForwardFlowFunction {
           IInstanceFieldRef ifr = curr.getFieldLoad();
           return !ifr.getBase().equals(value);
         }
-        return true;
+        // Nor for a self-assignment x = x, which leaves x unchanged
+        return !curr.getRightOp().equals(value);
       }
       if (curr.isStaticFieldStore()) {
         StaticFieldVal sf = curr.getStaticField().asStaticFieldVal();
