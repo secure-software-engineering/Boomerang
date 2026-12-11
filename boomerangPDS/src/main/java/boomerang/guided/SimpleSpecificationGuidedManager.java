@@ -79,8 +79,8 @@ public class SimpleSpecificationGuidedManager implements IDemandDrivenGuidedMana
       Optional<Val> parameterVal = getParameterVal(stmt, qSel.argumentSelection);
       if (parameterVal.isPresent()) {
         if (qSel.direction == QueryDirection.BACKWARD) {
-          for (Statement pred : method.getControlFlowGraph().getPredsOf(stmt)) {
-            results.add(BackwardQuery.make(new Edge(pred, stmt), parameterVal.get()));
+          for (Edge edge : method.getControlFlowGraph().getIncomingEdges(stmt)) {
+            results.add(BackwardQuery.make(edge, parameterVal.get()));
           }
         } else if (qSel.direction == QueryDirection.FORWARD) {
           for (Statement succ : method.getControlFlowGraph().getSuccsOf(stmt)) {

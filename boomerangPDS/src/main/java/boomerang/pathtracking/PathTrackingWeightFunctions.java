@@ -16,6 +16,7 @@ package boomerang.pathtracking;
 
 import boomerang.pathtracking.PathConditionWeight.ConditionDomain;
 import boomerang.scope.ControlFlowGraph.Edge;
+import boomerang.scope.Statement;
 import boomerang.scope.Val;
 import sync.pds.solver.WeightFunctions;
 import sync.pds.solver.nodes.Node;
@@ -53,10 +54,6 @@ public class PathTrackingWeightFunctions
 
   @Override
   public DataFlowPathWeight normal(Node<Edge, Val> curr, Node<Edge, Val> succ) {
-    if (trackDataFlowPath
-        && curr.stmt().getMethod().getControlFlowGraph().getStartPoints().contains(curr.stmt())) {
-      return new DataFlowPathWeightImpl(curr);
-    }
     if (trackDataFlowPath && !curr.fact().equals(succ.fact())) {
       return new DataFlowPathWeightImpl(succ);
     }
@@ -64,6 +61,10 @@ public class PathTrackingWeightFunctions
         && succ.stmt().getTarget().isReturnStmt()
         && succ.stmt().getTarget().getReturnOp().equals(succ.fact())) {
       return new DataFlowPathWeightImpl(succ);
+    }
+    if (trackDataFlowPath
+        && curr.stmt().getMethod().getControlFlowGraph().isEntryEdge(curr.stmt())) {
+      return new DataFlowPathWeightImpl(curr);
     }
     if (implicitBooleanCondition
         && curr.stmt().getTarget().isAssignStmt()
@@ -79,11 +80,13 @@ public class PathTrackingWeightFunctions
       return new DataFlowPathWeightImpl(succ.stmt().getTarget().getReturnOp());
     }
 
-    if (trackPathConditions && curr.stmt().getTarget().isIfStmt()) {
-      if (curr.stmt().getTarget().getIfStmt().getTarget().equals(succ.stmt())) {
-        return new DataFlowPathWeightImpl(curr.stmt().getTarget(), true);
-      }
-      return new DataFlowPathWeightImpl(curr.stmt().getTarget(), false);
+    Statement branch = curr.stmt().getTarget();
+    // If both branches lead to the same statement, the edge does not tell which one was taken
+    if (trackPathConditions
+        && branch.isIfStmt()
+        && branch.getMethod().getControlFlowGraph().getSuccsOf(branch).size() > 1) {
+      boolean conditionHolds = branch.getIfStmt().getTarget().equals(succ.stmt().getTarget());
+      return new DataFlowPathWeightImpl(branch, conditionHolds);
     }
     return DataFlowPathWeightOne.one();
   }

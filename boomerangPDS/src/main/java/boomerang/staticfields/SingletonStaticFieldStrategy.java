@@ -58,11 +58,11 @@ public class SingletonStaticFieldStrategy implements StaticFieldHandlingStrategy
   public void handleBackward(
       Edge loadStatement, Val loadedVal, StaticFieldVal staticVal, Set<State> out) {
     for (Statement matchingStore : fieldStoreStatements.get(staticVal.getField())) {
-      for (Statement pred :
-          matchingStore.getMethod().getControlFlowGraph().getPredsOf(matchingStore)) {
+      for (Edge storeEdge :
+          matchingStore.getMethod().getControlFlowGraph().getIncomingEdges(matchingStore)) {
         solver.processNormal(
             new Node<>(loadStatement, loadedVal),
-            new Node<>(new Edge(pred, matchingStore), matchingStore.getRightOp()));
+            new Node<>(storeEdge, matchingStore.getRightOp()));
       }
     }
   }

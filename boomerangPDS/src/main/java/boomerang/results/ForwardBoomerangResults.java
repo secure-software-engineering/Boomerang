@@ -227,9 +227,8 @@ public class ForwardBoomerangResults<W extends Weight> extends AbstractBoomerang
     Table<ControlFlowGraph.Edge, Val, W> destructingStatement = HashBasedTable.create();
     for (Method flowReaches : visitedMethods) {
       for (Statement exitStmt : icfg.getEndPointsOf(flowReaches)) {
-        for (Statement predOfExit :
-            exitStmt.getMethod().getControlFlowGraph().getPredsOf(exitStmt)) {
-          ControlFlowGraph.Edge exitEdge = new ControlFlowGraph.Edge(predOfExit, exitStmt);
+        for (ControlFlowGraph.Edge exitEdge :
+            exitStmt.getMethod().getControlFlowGraph().getIncomingEdges(exitStmt)) {
           Set<State> escapes = new LinkedHashSet<>();
           icfg.addCallerListener(
               new CallerListener<>() {
