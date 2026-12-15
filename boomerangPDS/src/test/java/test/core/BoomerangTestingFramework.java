@@ -259,10 +259,15 @@ public class BoomerangTestingFramework extends TestingFramework {
 
   private void compareIntegerResults(
       Set<Node<ControlFlowGraph.Edge, Val>> backwardResults, AnalysisMode analysis) {
-    if (queryForCallSites.size() > 1) throw new RuntimeException("Not implemented");
+    // There is one query per edge into the query statement, e.g. two after a branch. The results
+    // contain the allocation sites of all of them
+    Set<Statement> queryStatements = new LinkedHashSet<>();
     for (Query q : queryForCallSites) {
-      ControlFlowGraph.Edge stmt = q.cfgEdge();
-      InvokeExpr ie = stmt.getTarget().getInvokeExpr();
+      queryStatements.add(q.cfgEdge().getTarget());
+    }
+    if (queryStatements.size() > 1) throw new RuntimeException("Not implemented");
+    for (Statement stmt : queryStatements) {
+      InvokeExpr ie = stmt.getInvokeExpr();
       Val arg = ie.getArg(1);
       Collection<String> expectedResults = parse(resolveStringConstant(stmt.getMethod(), arg));
       LOGGER.info("Expected results: {}", String.join("\n - ", expectedResults));

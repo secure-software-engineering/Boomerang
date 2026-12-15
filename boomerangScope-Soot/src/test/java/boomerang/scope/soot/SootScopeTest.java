@@ -14,6 +14,7 @@
  */
 package boomerang.scope.soot;
 
+import boomerang.scope.ControlFlowGraph;
 import boomerang.scope.Field;
 import boomerang.scope.Statement;
 import boomerang.scope.Type;
@@ -21,8 +22,11 @@ import boomerang.scope.Val;
 import boomerang.scope.soot.jimple.JimpleMethod;
 import boomerang.scope.soot.jimple.JimplePhantomMethod;
 import boomerang.scope.soot.jimple.JimpleWrappedClass;
+import boomerang.scope.test.ControlFlowGraphAssertions;
 import boomerang.scope.test.MethodSignature;
 import boomerang.scope.test.targets.ScopeTarget;
+import boomerang.scope.test.targets.StartPointTarget;
+import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import soot.Scene;
@@ -106,5 +110,45 @@ public class SootScopeTest {
     Assertions.assertTrue(checkedField);
     Assertions.assertTrue(checkedType);
     Assertions.assertTrue(checkedVal);
+  }
+
+  @Test
+  public void firstStatementIsTheOnlyStartPoint() {
+    // the handler starts with $e := @caughtexception and is no start point
+    ControlFlowGraph cfg = cfgOf("methodWithHandler", "int", List.of("int"));
+    Statement start = ControlFlowGraphAssertions.assertSingleStartPoint(cfg);
+    Assertions.assertTrue(start.isIdentityStmt());
+    Assertions.assertTrue(cfg.getPredsOf(start).isEmpty());
+  }
+
+  @Test
+  public void callCanBeTheStartPoint() {
+    Statement start =
+        ControlFlowGraphAssertions.assertSingleStartPoint(cfgOf("delegate", "int", List.of()));
+    Assertions.assertTrue(start.containsInvokeExpr());
+  }
+
+  @Test
+  public void loopHeadCanBeTheStartPoint() {
+    // the start point is entered on its entry edge and on the back edge
+    ControlFlowGraph cfg = cfgOf("loopAtStart", "void", List.of());
+    Statement start = ControlFlowGraphAssertions.assertSingleStartPoint(cfg);
+    Assertions.assertEquals(1, cfg.getPredsOf(start).size());
+  }
+
+  @Test
+  public void incomingEdgesFollowThePredecessors() {
+    ControlFlowGraphAssertions.assertIncomingEdges(cfgOf("joinBeforeCall", "int", List.of("int")));
+    ControlFlowGraphAssertions.assertIncomingEdges(cfgOf("loopAtStart", "void", List.of()));
+  }
+
+  private static ControlFlowGraph cfgOf(String name, String returnType, List<String> params) {
+    SootSetup sootSetup = new SootSetup();
+    sootSetup.setupSoot(StartPointTarget.class.getName());
+    SootMethod method =
+        sootSetup.resolveMethod(
+            new MethodSignature(StartPointTarget.class.getName(), name, returnType, params));
+    method.retrieveActiveBody();
+    return SootScopeConverter.createJimpleMethod(method, Scene.v()).getControlFlowGraph();
   }
 }

@@ -38,7 +38,6 @@ import soot.jimple.AssignStmt;
 import soot.jimple.ClassConstant;
 import soot.jimple.Constant;
 import soot.jimple.IdentityStmt;
-import soot.jimple.IfStmt;
 import soot.jimple.InstanceFieldRef;
 import soot.jimple.NullConstant;
 import soot.jimple.ReturnStmt;
@@ -46,7 +45,6 @@ import soot.jimple.StaticFieldRef;
 import soot.jimple.Stmt;
 import soot.jimple.internal.JAssignStmt;
 import soot.jimple.internal.JInstanceFieldRef;
-import soot.jimple.internal.JNopStmt;
 import soot.jimple.internal.JReturnStmt;
 import soot.jimple.internal.JimpleLocal;
 import soot.jimple.toolkits.callgraph.ReachableMethods;
@@ -74,7 +72,6 @@ public class BoomerangPretransformer extends BodyTransformer {
 
   @Override
   protected void internalTransform(Body b, String phaseName, Map<String, String> options) {
-    addNopStmtToMethods(b);
     if (TRANSFORM_CONSTANTS) transformConstantAtFieldWrites(b);
   }
 
@@ -172,41 +169,6 @@ public class BoomerangPretransformer extends BodyTransformer {
       // same as for the above case
       assignStmt.removeTag(LineNumberTag.NAME);
       assignStmt.addTag(tag);
-    }
-  }
-
-  /**
-   * The first statement of a method must be a nop statement, because the call-flow functions do
-   * only map parameters to arguments. If the first statement of a method would be an assign
-   * statement, the analysis misses data-flows.
-   */
-  private void addNopStmtToMethods(Body b) {
-    JNopStmt nopStmt = new JNopStmt();
-    for (Unit u : b.getUnits()) {
-      if (u.getJavaSourceStartLineNumber() > 0) {
-        nopStmt.addAllTagsOf(u);
-        break;
-      }
-    }
-    b.getUnits().insertBefore(nopStmt, b.getUnits().getFirst());
-    Set<IfStmt> ifStmts = new LinkedHashSet<>();
-    for (Unit u : b.getUnits()) {
-      if (u instanceof IfStmt) {
-        // ((IfStmt) u).getTarget();
-        ifStmts.add((IfStmt) u);
-      }
-    }
-
-    // After all if-stmts we add a nop-stmt to make the analysis
-    for (IfStmt ifStmt : ifStmts) {
-      nopStmt = new JNopStmt();
-      nopStmt.addAllTagsOf(ifStmt);
-      b.getUnits().insertAfter(nopStmt, ifStmt);
-      Unit target = ifStmt.getTarget();
-      nopStmt = new JNopStmt();
-      nopStmt.addAllTagsOf(target);
-      b.getUnits().insertBefore(nopStmt, target);
-      ifStmt.setTarget(nopStmt);
     }
   }
 

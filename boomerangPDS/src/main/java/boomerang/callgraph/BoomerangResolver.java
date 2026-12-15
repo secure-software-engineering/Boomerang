@@ -161,9 +161,9 @@ public class BoomerangResolver implements ICallerCalleeResolutionStrategy {
     Val value = invokeExpr.getBase();
 
     // Not using cfg here because we are iterating backward
-    for (Statement pred :
-        resolvingStmt.getMethod().getControlFlowGraph().getPredsOf(resolvingStmt)) {
-      BackwardQuery query = BackwardQuery.make(new Edge(pred, resolvingStmt), value);
+    for (Edge edge :
+        resolvingStmt.getMethod().getControlFlowGraph().getIncomingEdges(resolvingStmt)) {
+      BackwardQuery query = BackwardQuery.make(edge, value);
       solver.solve(query, false, false);
       solver.registerSolverCreationListener(
           new IterateSolvers(query, resolvingStmt, onCallerCalleeFoundCallback));

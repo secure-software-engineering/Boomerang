@@ -65,7 +65,6 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
   @Override
   public void interceptBody(Body.@NonNull BodyBuilder bodyBuilder, @NonNull View view) {
     inlineArtificialCasts(bodyBuilder);
-    addNopStatementsToMethod(bodyBuilder);
 
     if (bodyBuilder.getMethodSignature().getName().equals(CONSTRUCTOR)) {
       addNullifiedFields(bodyBuilder, view);
@@ -158,37 +157,6 @@ public class BoomerangPreInterceptor implements BodyInterceptor {
       return null;
     }
     return user;
-  }
-
-  private void addNopStatementsToMethod(Body.BodyBuilder body) {
-    // Initial nop statement
-    JNopStmt initialNop = Jimple.newNopStmt(StmtPositionInfo.getNoStmtPositionInfo());
-    MutableControlFlowGraph stmtGraph = body.getControlFlowGraph();
-    stmtGraph.insertBefore(stmtGraph.getStartingStmt(), initialNop);
-
-    // Collect if-statements
-    Collection<JIfStmt> ifStatements =
-        stmtGraph.getNodes().stream()
-            .filter(stmt -> stmt instanceof JIfStmt)
-            .map(stmt -> (JIfStmt) stmt)
-            .collect(Collectors.toSet());
-
-    // Add nop statement before each if-statement branch
-    for (JIfStmt ifStmt : ifStatements) {
-      // Branch under if-Statement: Insert after if-statement
-      List<Stmt> successors = stmtGraph.successors(ifStmt);
-      if (!successors.isEmpty()) {
-        Stmt fallsThroughSuccessor = successors.get(JIfStmt.FALSE_BRANCH_IDX);
-
-        JNopStmt nopAfterIfStmt = Jimple.newNopStmt(ifStmt.getPositionInfo());
-        stmtGraph.insertBefore(fallsThroughSuccessor, nopAfterIfStmt);
-      }
-
-      // Branch for target: For if-statements, there is always exactly one target
-      Stmt target = successors.get(JIfStmt.TRUE_BRANCH_IDX);
-      JNopStmt nopBeforeTarget = Jimple.newNopStmt(target.getPositionInfo());
-      stmtGraph.insertBefore(target, nopBeforeTarget);
-    }
   }
 
   private void transformConstantsAtFieldWrites(Body.BodyBuilder body) {

@@ -214,10 +214,10 @@ public abstract class WeightedBoomerang<W extends Weight> {
     if (options.trackStaticFieldAtEntryPointToClinit()
         && node.fact().isStatic() // Equivalent to "node.fact() instanceof StaticFieldVal"?
         && node.fact() instanceof StaticFieldVal
-        && isFirstStatementOfEntryPoint(node.stmt().getStart())) {
+        && isEntryEdgeOfEntryPoint(node.stmt())) {
       StaticFieldVal fact = (StaticFieldVal) node.fact();
 
-      /* If we reach the first statement of an entry point method, and we have
+      /* If we reach the entry edge of an entry point method, and we have
        * not found the allocation site yet, we extend the dataflow to the static
        * initializer method of the fields class
        */
@@ -247,9 +247,9 @@ public abstract class WeightedBoomerang<W extends Weight> {
     }
   }
 
-  protected boolean isFirstStatementOfEntryPoint(Statement stmt) {
-    return callGraph.getEntryPoints().contains(stmt.getMethod())
-        && stmt.getMethod().getControlFlowGraph().getStartPoints().contains(stmt);
+  protected boolean isEntryEdgeOfEntryPoint(Edge edge) {
+    return callGraph.getEntryPoints().contains(edge.getMethod())
+        && edge.getMethod().getControlFlowGraph().isEntryEdge(edge);
   }
 
   private static final MethodWrapper MAP_PUT_SIGNATURE =

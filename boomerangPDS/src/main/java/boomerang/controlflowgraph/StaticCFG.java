@@ -15,6 +15,7 @@
 package boomerang.controlflowgraph;
 
 import boomerang.options.BoomerangOptions;
+import boomerang.scope.ControlFlowGraph.Edge;
 import boomerang.scope.Method;
 import boomerang.scope.Statement;
 import boomerang.scope.Val;
@@ -40,8 +41,8 @@ public class StaticCFG implements ObservableControlFlowGraph {
 
   @Override
   public void addPredsOfListener(PredecessorListener l) {
-    for (Statement s : l.getCurr().getMethod().getControlFlowGraph().getPredsOf(l.getCurr())) {
-      l.getPredecessor(s);
+    for (Edge e : l.getCurr().getMethod().getControlFlowGraph().getIncomingEdges(l.getCurr())) {
+      l.getPredecessor(e.getStart());
     }
   }
 

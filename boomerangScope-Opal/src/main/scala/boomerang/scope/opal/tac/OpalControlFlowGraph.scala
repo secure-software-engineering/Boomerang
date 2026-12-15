@@ -14,95 +14,32 @@
  */
 package boomerang.scope.opal.tac
 
-import boomerang.scope.ControlFlowGraph
-import boomerang.scope.Statement
-import com.google.common.collect.HashMultimap
-import com.google.common.collect.Multimap
-import java.util
-import org.opalj.tac.Nop
+import boomerang.scope.AbstractControlFlowGraph
 
-class OpalControlFlowGraph(method: OpalMethod) extends ControlFlowGraph {
-
-  private var cacheBuilt = false
-
-  private val startPointCache: util.List[Statement] =
-    new util.ArrayList[Statement]
-  private val endPointCache: util.List[Statement] =
-    new util.ArrayList[Statement]
-  private val predsOfCache: Multimap[Statement, Statement] =
-    HashMultimap.create()
-  private val succsOfCache: Multimap[Statement, Statement] =
-    HashMultimap.create()
-  private val statements: util.List[Statement] = new util.ArrayList[Statement]()
+class OpalControlFlowGraph(method: OpalMethod) extends AbstractControlFlowGraph {
 
   def get(): OpalControlFlowGraph = {
-    buildCache()
+    getStatements
 
     this
   }
 
-  override def getStartPoints: util.Collection[Statement] = {
-    buildCache()
-    startPointCache
-  }
-
-  override def getEndPoints: util.Collection[Statement] = {
-    buildCache()
-    endPointCache
-  }
-
-  override def getSuccsOf(curr: Statement): util.Collection[Statement] = {
-    buildCache()
-    succsOfCache.get(curr)
-  }
-
-  override def getPredsOf(curr: Statement): util.Collection[Statement] = {
-    buildCache()
-    predsOfCache.get(curr)
-  }
-
-  override def getStatements: util.List[Statement] = {
-    buildCache()
-    statements
-  }
-
-  private def buildCache(): Unit = {
-    if (cacheBuilt) return
-
+  override protected def buildGraph(): Unit = {
     val graph = method.tac.cfg
 
-    graph.heads.foreach(stmt => {
-      val headStmt = new OpalStatement(stmt, method)
-      if (!headStmt.isIdentityStmt) {
-        startPointCache.add(headStmt)
-      }
-    })
+    // Besides the first statement, the heads are the first statements of exception handlers,
+    // which are heads of the graph, but not of the method
+    graph.statements.find(graph.heads.contains).foreach(first => addStartPoint(new OpalStatement(first, method)))
 
-    graph.tails.foreach(stmt => {
-      val tailStmt = new OpalStatement(stmt, method)
-
-      endPointCache.add(tailStmt)
-    })
+    graph.tails.foreach(stmt => addEndPoint(new OpalStatement(stmt, method)))
 
     method.tac.statements.foreach(stmt => {
       val statement = new OpalStatement(stmt, method)
-      statements.add(statement)
-
-      graph
-        .predecessors(stmt)
-        .foreach(pred => {
-          val predStmt = new OpalStatement(pred, method)
-          predsOfCache.put(statement, predStmt)
-        })
+      addStatement(statement)
 
       graph
         .successors(stmt)
-        .foreach(succ => {
-          val succStmt = new OpalStatement(succ, method)
-          succsOfCache.put(statement, succStmt)
-        })
+        .foreach(succ => addEdge(statement, new OpalStatement(succ, method)))
     })
-
-    cacheBuilt = true
   }
 }

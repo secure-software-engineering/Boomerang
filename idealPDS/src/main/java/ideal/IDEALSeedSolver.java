@@ -147,15 +147,13 @@ public class IDEALSeedSolver<W extends Weight> {
       }
 
       addAffectedPotentialStrongUpdate(strongUpdateNode, strongUpdateNode.stmt());
-      for (Statement u :
+      for (Edge edge :
           strongUpdateNode
               .stmt()
               .getMethod()
               .getControlFlowGraph()
-              .getPredsOf(strongUpdateNode.stmt().getStart())) {
-        BackwardQuery query =
-            BackwardQuery.make(
-                new Edge(u, strongUpdateNode.stmt().getStart()), strongUpdateNode.fact());
+              .getIncomingEdges(strongUpdateNode.stmt().getStart())) {
+        BackwardQuery query = BackwardQuery.make(edge, strongUpdateNode.fact());
         BackwardBoomerangResults<W> queryResults = boomerang.solve(query);
         Set<ForwardQuery> queryAllocationSites = queryResults.getAllocationSites().keySet();
         setWeakUpdateIfNecessary();
