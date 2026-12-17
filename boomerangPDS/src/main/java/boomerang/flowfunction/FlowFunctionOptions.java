@@ -46,18 +46,24 @@ public class FlowFunctionOptions {
     return builder.trackReturnOfInstanceOf;
   }
 
+  public boolean killDeadLocals() {
+    return builder.killDeadLocals;
+  }
+
   public static class FlowFunctionOptionsBuilder {
 
     private boolean trackFields;
     private boolean includeInnerClassFields;
     private boolean throwFlows;
     private boolean trackReturnOfInstanceOf;
+    private boolean killDeadLocals;
 
     protected FlowFunctionOptionsBuilder() {
       this.trackFields = true;
       this.includeInnerClassFields = true;
       this.throwFlows = false;
       this.trackReturnOfInstanceOf = false;
+      this.killDeadLocals = true;
     }
 
     public FlowFunctionOptions build() {
@@ -83,6 +89,20 @@ public class FlowFunctionOptions {
     public FlowFunctionOptionsBuilder enableTrackReturnOfInstanceOf(
         boolean trackReturnOfInstanceOf) {
       this.trackReturnOfInstanceOf = trackReturnOfInstanceOf;
+      return this;
+    }
+  
+    /**
+     * Drops a fact of a local in the forward analysis at the first statement after the local's
+     * last read, see {@link LiveLocals}. Facts derived from it, e.g. through a field store, are
+     * kept. A local whose value no path reads anymore therefore has no fact at the statements after
+     * it, e.g. for an alias query there. {@code this}, the parameters and statics are always kept.
+     *
+     * <p>Enabled by default. It saves most of the work for IR with a fresh local for every value,
+     * as SootUp and Opal produce it.
+     */
+    public FlowFunctionOptionsBuilder enableKillDeadLocals(boolean killDeadLocals) {
+      this.killDeadLocals = killDeadLocals;
       return this;
     }
   }
