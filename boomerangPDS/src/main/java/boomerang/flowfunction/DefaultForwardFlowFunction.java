@@ -44,14 +44,21 @@ public class DefaultForwardFlowFunction implements IForwardFlowFunction {
 
   private final Strategies strategies;
   private final FlowFunctionOptions options;
+  private final LiveLocals liveLocals;
 
   public DefaultForwardFlowFunction(Strategies strategies) {
     this(strategies, FlowFunctionOptions.DEFAULT());
   }
 
   public DefaultForwardFlowFunction(Strategies strategies, FlowFunctionOptions options) {
+    this(strategies, options, new LiveLocals());
+  }
+
+  public DefaultForwardFlowFunction(
+      Strategies strategies, FlowFunctionOptions options, LiveLocals liveLocals) {
     this.strategies = strategies;
     this.options = options;
+    this.liveLocals = liveLocals;
   }
 
   @Override
@@ -124,7 +131,11 @@ public class DefaultForwardFlowFunction implements IForwardFlowFunction {
     if (killFlow(nextStmt, fact)) {
       return out;
     }
-    if (!nextStmt.isFieldWriteWithBase(fact)) {
+    if (options.killDeadLocals()
+        && liveLocals.isDeadBefore(nextStmt.getMethod(), nextStmt, fact)) {
+      // The local was read for the last time before nextStmt. Its fact stays on the edge after
+      // that read, where the strategies for static fields and arrays expect it, and ends here.
+    } else if (!nextStmt.isFieldWriteWithBase(fact)) {
       // always maintain data-flow if not a field write // killFlow has
       // been taken care of
       if (!options.trackReturnOfInstanceOf()
